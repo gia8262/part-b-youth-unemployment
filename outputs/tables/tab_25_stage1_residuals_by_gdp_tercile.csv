@@ -1,0 +1,4 @@
+gdp_tercile,region_years,mean_actual,mean_error_bias,mae,rmse,under_predicted_n,over_predicted_n
+"low (up to 28,800 PPS)",137,17.249,0.653,2.446,3.628,87,50
+"middle (28,800 to 39,933 PPS)",132,13.211,0.806,1.638,2.172,92,40
+"high (above 39,933 PPS)",135,9.573,0.669,1.208,1.661,89,46

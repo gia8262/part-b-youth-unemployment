@@ -1,0 +1,25 @@
+| feature                      | years     |   cells |   interpolated |   country_year_median |   carried_forward |   still_missing |   imputed_pct |
+|:-----------------------------|:----------|--------:|---------------:|----------------------:|------------------:|----------------:|--------------:|
+| unemp_rate_15_74             | 2015-2025 |    2684 |             15 |                    23 |                 0 |               0 |           1.4 |
+| hh_internet_access           | 2015-2025 |    2684 |             38 |                    26 |                 1 |               0 |           2.4 |
+| internet_daily_use           | 2015-2025 |    2684 |             35 |                    26 |                 1 |               0 |           2.3 |
+| internet_use_last_3m         | 2015-2025 |    2684 |             35 |                    26 |                 1 |               0 |           2.3 |
+| internet_banking             | 2015-2025 |    2684 |             36 |                    26 |                 1 |               0 |           2.3 |
+| social_network_use           | 2015-2025 |    2684 |             61 |                    25 |                 2 |               0 |           3.3 |
+| online_purchase_12m          | 2015-2025 |    2684 |             35 |                    26 |                 1 |               0 |           2.3 |
+| gdp_pps_per_inhabitant       | 2015-2025 |    2684 |              0 |                     0 |               244 |               0 |           9.1 |
+| employment_rate_20_64        | 2015-2025 |    2684 |              3 |                     0 |                 0 |               0 |           0.1 |
+| emp_share_info_comm          | 2015-2025 |    2684 |             84 |                   241 |                 0 |               0 |          12.1 |
+| emp_share_industry           | 2015-2025 |    2684 |              9 |                    31 |                 0 |               0 |           1.5 |
+| emp_share_high_tech          | 2015-2025 |    2684 |             54 |                   183 |                 0 |               0 |           8.8 |
+| emp_share_knowledge_services | 2015-2025 |    2684 |              3 |                     0 |                 0 |               0 |           0.1 |
+| rd_expenditure_pct_gdp       | 2015-2025 |    2684 |            356 |                    10 |               350 |               0 |          26.7 |
+| youth_population_share       | 2015-2025 |    2684 |              0 |                     0 |                 0 |               0 |           0.0 |
+| population_total             | 2015-2025 |    2684 |              0 |                     0 |                 0 |               0 |           0.0 |
+| population_density           | 2015-2025 |    2684 |              0 |                     0 |                 0 |               0 |           0.0 |
+| tertiary_attainment_25_64    | 2015-2025 |    2684 |              0 |                     9 |                 0 |               0 |           0.3 |
+| tertiary_attainment_25_34    | 2015-2025 |    2684 |              2 |                    20 |                 0 |               0 |           0.8 |
+| early_leavers_18_24          | 2015-2025 |    2684 |            118 |                   346 |                 0 |               0 |          17.3 |
+| adult_learning_25_64         | 2015-2025 |    2684 |              9 |                    11 |                 0 |               0 |           0.7 |
+| ai_ent_share                 | 2023-2025 |     732 |              0 |                     0 |                 0 |               0 |           0.0 |
+| oja_ict_specialist_share     | 2023-2025 |     732 |              2 |                     8 |                 0 |               0 |           1.4 |

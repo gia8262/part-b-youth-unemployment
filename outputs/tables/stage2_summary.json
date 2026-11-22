@@ -1,0 +1,94 @@
+{
+  "sample_rows": 404,
+  "train_rows": 199,
+  "test_rows": 205,
+  "ai_granularity_share_pct": {
+    "national": 64.10891089108911,
+    "NUTS2": 29.207920792079207,
+    "NUTS1": 6.683168316831684
+  },
+  "persistence_test_rmse": 3.0086379707476256,
+  "country_mean_test_rmse": 4.8652725606760185,
+  "persistence_group_kfold_rmse": 2.9556038400648252,
+  "preferred": {
+    "specification": "autoregressive",
+    "feature_set": "without_ai_oja",
+    "model": "random_forest",
+    "description": "Random forest, autoregressive, without AI and OJA features",
+    "test": {
+      "rmse": 2.6051707482077013,
+      "mae": 1.7567795121951197,
+      "r2": 0.8539152053814216
+    },
+    "group_kfold": {
+      "rmse": 2.5502263328598658,
+      "mae": 1.7733668316831686,
+      "r2": 0.8653677024839596,
+      "rmse_fold_sd": 0.29990578478281493
+    },
+    "parameters": {
+      "max_features": 0.5,
+      "min_samples_leaf": 1
+    },
+    "selection_sentence": "2 configurations are within 0.05 points of the lowest test RMSE (2.58). Among them the preferred Stage 2 model is random forest, autoregressive, without AI and OJA features (test RMSE 2.61), chosen by the tiebreakers in this order: more interpretable model, fewer features, reliable gain over persistence, lower GroupKFold RMSE.",
+    "test_rmse_vs_persistence_pct": -13.41029483981635
+  },
+  "ai_oja_effect": {
+    "combinations": 10,
+    "improved_test_rmse": 8,
+    "reliable_improvements": 2,
+    "mean_change_test_rmse": -0.02478337622325495,
+    "min_change_test_rmse": -0.09306141356544595,
+    "max_change_test_rmse": 0.0060479871845635635,
+    "improved_group_kfold": 5,
+    "mean_change_group_kfold_rmse": 0.004431370862239481
+  },
+  "forecast_2026": {
+    "regions": 244,
+    "structural_fallback_regions": 33,
+    "mean": 12.500581147540984,
+    "median": 11.919300000000023,
+    "min": 4.766799999999983,
+    "max": 38.85779999999999,
+    "mean_predicted_change": -0.0214104265402845,
+    "interval_coverage": 0.8,
+    "stage1_cross_check_correlation": 0.9927732119157167,
+    "stage1_cross_check_mean_abs_difference": 0.6218491913483958
+  },
+  "error_direction": {
+    "Random forest, autoregressive, without AI and OJA features": {
+      "high_need_threshold_pct": 17.1,
+      "n": 205,
+      "mean_error_bias": 0.03028975609756861,
+      "under_predicted_n": 95,
+      "under_predicted_pct": 46.34146341463415,
+      "mean_under_prediction": 1.928153684210532,
+      "under_by_more_than_3_points": 20,
+      "over_predicted_n": 110,
+      "over_predicted_pct": 53.65853658536585,
+      "mean_over_prediction": 1.6087745454545357,
+      "over_by_more_than_3_points": 14,
+      "high_need_region_years": 52,
+      "high_need_correctly_flagged": 39,
+      "high_need_missed": 13,
+      "false_alarms": 12
+    },
+    "Baseline B1: persistence": {
+      "high_need_threshold_pct": 17.1,
+      "n": 205,
+      "mean_error_bias": -0.10634146341463407,
+      "under_predicted_n": 100,
+      "under_predicted_pct": 48.78048780487805,
+      "mean_under_prediction": 1.8349999999999997,
+      "under_by_more_than_3_points": 17,
+      "over_predicted_n": 102,
+      "over_predicted_pct": 49.75609756097561,
+      "mean_over_prediction": 2.012745098039216,
+      "over_by_more_than_3_points": 18,
+      "high_need_region_years": 52,
+      "high_need_correctly_flagged": 39,
+      "high_need_missed": 13,
+      "false_alarms": 11
+    }
+  }
+}

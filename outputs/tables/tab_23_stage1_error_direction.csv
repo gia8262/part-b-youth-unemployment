@@ -1,0 +1,4 @@
+model,is_preferred_overall,high_need_threshold_pct,n,mean_error_bias,under_predicted_n,under_predicted_pct,mean_under_prediction,under_by_more_than_3_points,largest_under_prediction,over_predicted_n,over_predicted_pct,mean_over_prediction,over_by_more_than_3_points,largest_over_prediction,rmse_high_need_regions,rmse_other_regions,high_need_region_years,high_need_correctly_flagged,high_need_missed,false_alarms
+Random forest (structural),no,17.025,404,0.897,267,66.089,2.071,60,10.986,137,33.911,1.391,16,14.305,3.515,2.242,101,69,32,13
+Random forest (autoregressive),yes,17.025,404,0.708,268,66.337,1.867,53,9.844,136,33.663,1.574,15,16.068,3.444,2.298,101,71,30,15
+Baseline B1: persistence,no,17.025,404,-0.023,211,52.228,1.792,33,12.400,183,45.297,2.117,36,20.600,3.661,2.679,101,79,22,21

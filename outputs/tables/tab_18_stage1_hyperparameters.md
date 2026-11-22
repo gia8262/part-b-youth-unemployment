@@ -1,0 +1,12 @@
+| specification   | model                   |   grid_points | tuned_parameters                                                                                                 |   validation_rmse_2023 |
+|:----------------|:------------------------|--------------:|:-----------------------------------------------------------------------------------------------------------------|-----------------------:|
+| structural      | Linear regression (OLS) |             1 | none (no hyperparameter)                                                                                         |                  2.920 |
+| structural      | LASSO                   |            30 | {"alpha": 1.0405}                                                                                                |                  2.491 |
+| structural      | Decision tree           |            32 | {"max_depth": 3, "min_samples_leaf": 5}                                                                          |                  2.952 |
+| structural      | Random forest           |            16 | {"max_features": 0.3, "min_samples_leaf": 3}                                                                     |                  2.223 |
+| structural      | Gradient boosting       |            48 | {"l2_regularization": 0.0, "learning_rate": 0.03, "max_iter": 200, "max_leaf_nodes": 16, "min_samples_leaf": 10} |                  2.388 |
+| autoregressive  | Linear regression (OLS) |             1 | none (no hyperparameter)                                                                                         |                  2.856 |
+| autoregressive  | LASSO                   |            30 | {"alpha": 0.78805}                                                                                               |                  2.407 |
+| autoregressive  | Decision tree           |            32 | {"max_depth": 6, "min_samples_leaf": 40}                                                                         |                  2.665 |
+| autoregressive  | Random forest           |            16 | {"max_features": 0.3, "min_samples_leaf": 10}                                                                    |                  2.215 |
+| autoregressive  | Gradient boosting       |            48 | {"l2_regularization": 1.0, "learning_rate": 0.03, "max_iter": 200, "max_leaf_nodes": 31, "min_samples_leaf": 10} |                  2.561 |
