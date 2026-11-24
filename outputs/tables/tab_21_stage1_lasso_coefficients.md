@@ -1,101 +1,200 @@
-| specification   | term                              |   standardised_coefficient | label                                           | survives   |   alpha |
-|:----------------|:----------------------------------|---------------------------:|:------------------------------------------------|:-----------|--------:|
-| structural      | hh_internet_access_lag1           |                    -0.0000 | Households with internet access                 | no         |  1.0405 |
-| structural      | internet_daily_use_lag1           |                    -0.0000 | Daily internet users                            | no         |  1.0405 |
-| structural      | internet_use_last_3m_lag1         |                    -0.0000 | Internet users, last 3 months                   | no         |  1.0405 |
-| structural      | internet_banking_lag1             |                    -0.0000 | Internet banking users                          | no         |  1.0405 |
-| structural      | social_network_use_lag1           |                    -0.0000 | Social network users                            | no         |  1.0405 |
-| structural      | online_purchase_12m_lag1          |                    -0.0000 | Online shoppers, last 12 months                 | no         |  1.0405 |
-| structural      | log_gdp_pps_per_inhabitant_lag1   |                    -0.0000 | GDP per inhabitant (log PPS)                    | no         |  1.0405 |
-| structural      | employment_rate_20_64_lag1        |                    -1.4276 | Employment rate 20-64                           | yes        |  1.0405 |
-| structural      | unemp_rate_15_74_lag1             |                     7.4726 | Total unemployment rate 15-74                   | yes        |  1.0405 |
-| structural      | emp_share_info_comm_lag1          |                    -0.0000 | Employment share: information and communication | no         |  1.0405 |
-| structural      | emp_share_industry_lag1           |                    -0.0000 | Employment share: industry                      | no         |  1.0405 |
-| structural      | emp_share_high_tech_lag1          |                    -0.0000 | Employment share: high-tech sectors             | no         |  1.0405 |
-| structural      | emp_share_knowledge_services_lag1 |                     0.0000 | Employment share: knowledge-intensive services  | no         |  1.0405 |
-| structural      | rd_expenditure_pct_gdp_lag1       |                    -0.0000 | R&D expenditure (% of GDP)                      | no         |  1.0405 |
-| structural      | youth_population_share_lag1       |                    -0.0000 | Population share aged 15-29                     | no         |  1.0405 |
-| structural      | log_population_total_lag1         |                    -0.0000 | Population (log)                                | no         |  1.0405 |
-| structural      | log_population_density_lag1       |                    -0.0000 | Population density (log)                        | no         |  1.0405 |
-| structural      | tertiary_attainment_25_64_lag1    |                    -0.0000 | Tertiary attainment 25-64                       | no         |  1.0405 |
-| structural      | tertiary_attainment_25_34_lag1    |                    -0.0000 | Tertiary attainment 25-34                       | no         |  1.0405 |
-| structural      | early_leavers_18_24_lag1          |                     0.0000 | Early leavers from education 18-24              | no         |  1.0405 |
-| structural      | adult_learning_25_64_lag1         |                     0.0000 | Adult learning participation 25-64              | no         |  1.0405 |
-| structural      | year                              |                     0.0000 | Year                                            | no         |  1.0405 |
-| structural      | covid_flag                        |                     0.0000 | COVID year (2020-2021)                          | no         |  1.0405 |
-| structural      | country_BE                        |                    -0.0000 | country_BE                                      | no         |  1.0405 |
-| structural      | country_BG                        |                    -0.0000 | country_BG                                      | no         |  1.0405 |
-| structural      | country_CY                        |                    -0.0000 | country_CY                                      | no         |  1.0405 |
-| structural      | country_CZ                        |                    -0.0000 | country_CZ                                      | no         |  1.0405 |
-| structural      | country_DE                        |                    -0.0000 | country_DE                                      | no         |  1.0405 |
-| structural      | country_DK                        |                     0.0000 | country_DK                                      | no         |  1.0405 |
-| structural      | country_EE                        |                    -0.0000 | country_EE                                      | no         |  1.0405 |
-| structural      | country_EL                        |                     0.0000 | country_EL                                      | no         |  1.0405 |
-| structural      | country_ES                        |                     0.0000 | country_ES                                      | no         |  1.0405 |
-| structural      | country_FI                        |                    -0.0000 | country_FI                                      | no         |  1.0405 |
-| structural      | country_FR                        |                     0.0000 | country_FR                                      | no         |  1.0405 |
-| structural      | country_HR                        |                    -0.0000 | country_HR                                      | no         |  1.0405 |
-| structural      | country_HU                        |                    -0.0000 | country_HU                                      | no         |  1.0405 |
-| structural      | country_IE                        |                    -0.0000 | country_IE                                      | no         |  1.0405 |
-| structural      | country_IT                        |                     0.0000 | country_IT                                      | no         |  1.0405 |
-| structural      | country_LT                        |                    -0.0000 | country_LT                                      | no         |  1.0405 |
-| structural      | country_LU                        |                    -0.0000 | country_LU                                      | no         |  1.0405 |
-| structural      | country_LV                        |                    -0.0000 | country_LV                                      | no         |  1.0405 |
-| structural      | country_MT                        |                    -0.0000 | country_MT                                      | no         |  1.0405 |
-| structural      | country_NL                        |                    -0.0000 | country_NL                                      | no         |  1.0405 |
-| structural      | country_PL                        |                    -0.0000 | country_PL                                      | no         |  1.0405 |
-| structural      | country_PT                        |                     0.0000 | country_PT                                      | no         |  1.0405 |
-| structural      | country_RO                        |                     0.0000 | country_RO                                      | no         |  1.0405 |
-| structural      | country_SE                        |                     0.0000 | country_SE                                      | no         |  1.0405 |
-| structural      | country_SI                        |                    -0.0000 | country_SI                                      | no         |  1.0405 |
-| structural      | country_SK                        |                    -0.0000 | country_SK                                      | no         |  1.0405 |
-| autoregressive  | hh_internet_access_lag1           |                    -0.0000 | Households with internet access                 | no         |  0.7881 |
-| autoregressive  | internet_daily_use_lag1           |                    -0.0000 | Daily internet users                            | no         |  0.7881 |
-| autoregressive  | internet_use_last_3m_lag1         |                    -0.0000 | Internet users, last 3 months                   | no         |  0.7881 |
-| autoregressive  | internet_banking_lag1             |                    -0.0000 | Internet banking users                          | no         |  0.7881 |
-| autoregressive  | social_network_use_lag1           |                    -0.0000 | Social network users                            | no         |  0.7881 |
-| autoregressive  | online_purchase_12m_lag1          |                    -0.0000 | Online shoppers, last 12 months                 | no         |  0.7881 |
-| autoregressive  | log_gdp_pps_per_inhabitant_lag1   |                    -0.0000 | GDP per inhabitant (log PPS)                    | no         |  0.7881 |
-| autoregressive  | employment_rate_20_64_lag1        |                    -0.0000 | Employment rate 20-64                           | no         |  0.7881 |
-| autoregressive  | unemp_rate_15_74_lag1             |                     0.9001 | Total unemployment rate 15-74                   | yes        |  0.7881 |
-| autoregressive  | emp_share_info_comm_lag1          |                    -0.0000 | Employment share: information and communication | no         |  0.7881 |
-| autoregressive  | emp_share_industry_lag1           |                    -0.0000 | Employment share: industry                      | no         |  0.7881 |
-| autoregressive  | emp_share_high_tech_lag1          |                    -0.0000 | Employment share: high-tech sectors             | no         |  0.7881 |
-| autoregressive  | emp_share_knowledge_services_lag1 |                     0.0000 | Employment share: knowledge-intensive services  | no         |  0.7881 |
-| autoregressive  | rd_expenditure_pct_gdp_lag1       |                    -0.0000 | R&D expenditure (% of GDP)                      | no         |  0.7881 |
-| autoregressive  | youth_population_share_lag1       |                    -0.0000 | Population share aged 15-29                     | no         |  0.7881 |
-| autoregressive  | log_population_total_lag1         |                    -0.0000 | Population (log)                                | no         |  0.7881 |
-| autoregressive  | log_population_density_lag1       |                    -0.0000 | Population density (log)                        | no         |  0.7881 |
-| autoregressive  | tertiary_attainment_25_64_lag1    |                    -0.0000 | Tertiary attainment 25-64                       | no         |  0.7881 |
-| autoregressive  | tertiary_attainment_25_34_lag1    |                    -0.0000 | Tertiary attainment 25-34                       | no         |  0.7881 |
-| autoregressive  | early_leavers_18_24_lag1          |                     0.0000 | Early leavers from education 18-24              | no         |  0.7881 |
-| autoregressive  | adult_learning_25_64_lag1         |                     0.0000 | Adult learning participation 25-64              | no         |  0.7881 |
-| autoregressive  | year                              |                     0.0000 | Year                                            | no         |  0.7881 |
-| autoregressive  | covid_flag                        |                     0.0072 | COVID year (2020-2021)                          | yes        |  0.7881 |
-| autoregressive  | youth_unemp_rate_15_29_lag1       |                     8.3499 | Youth unemployment rate 15-29 (t-1)             | yes        |  0.7881 |
-| autoregressive  | country_BE                        |                    -0.0000 | country_BE                                      | no         |  0.7881 |
-| autoregressive  | country_BG                        |                    -0.0000 | country_BG                                      | no         |  0.7881 |
-| autoregressive  | country_CY                        |                    -0.0000 | country_CY                                      | no         |  0.7881 |
-| autoregressive  | country_CZ                        |                    -0.0000 | country_CZ                                      | no         |  0.7881 |
-| autoregressive  | country_DE                        |                    -0.0000 | country_DE                                      | no         |  0.7881 |
-| autoregressive  | country_DK                        |                    -0.0000 | country_DK                                      | no         |  0.7881 |
-| autoregressive  | country_EE                        |                     0.0000 | country_EE                                      | no         |  0.7881 |
-| autoregressive  | country_EL                        |                     0.0000 | country_EL                                      | no         |  0.7881 |
-| autoregressive  | country_ES                        |                     0.0000 | country_ES                                      | no         |  0.7881 |
-| autoregressive  | country_FI                        |                    -0.0000 | country_FI                                      | no         |  0.7881 |
-| autoregressive  | country_FR                        |                     0.0000 | country_FR                                      | no         |  0.7881 |
-| autoregressive  | country_HR                        |                    -0.0000 | country_HR                                      | no         |  0.7881 |
-| autoregressive  | country_HU                        |                    -0.0000 | country_HU                                      | no         |  0.7881 |
-| autoregressive  | country_IE                        |                    -0.0000 | country_IE                                      | no         |  0.7881 |
-| autoregressive  | country_IT                        |                     0.0000 | country_IT                                      | no         |  0.7881 |
-| autoregressive  | country_LT                        |                    -0.0000 | country_LT                                      | no         |  0.7881 |
-| autoregressive  | country_LU                        |                    -0.0000 | country_LU                                      | no         |  0.7881 |
-| autoregressive  | country_LV                        |                    -0.0000 | country_LV                                      | no         |  0.7881 |
-| autoregressive  | country_MT                        |                    -0.0000 | country_MT                                      | no         |  0.7881 |
-| autoregressive  | country_NL                        |                    -0.0000 | country_NL                                      | no         |  0.7881 |
-| autoregressive  | country_PL                        |                    -0.0000 | country_PL                                      | no         |  0.7881 |
-| autoregressive  | country_PT                        |                     0.0000 | country_PT                                      | no         |  0.7881 |
-| autoregressive  | country_RO                        |                     0.0000 | country_RO                                      | no         |  0.7881 |
-| autoregressive  | country_SE                        |                     0.0000 | country_SE                                      | no         |  0.7881 |
-| autoregressive  | country_SI                        |                    -0.0000 | country_SI                                      | no         |  0.7881 |
-| autoregressive  | country_SK                        |                    -0.0000 | country_SK                                      | no         |  0.7881 |
+| specification   | tuned_by                                     |   alpha | term                              |   standardised_coefficient | label                                           | survives   |   test_rmse |
+|:----------------|:---------------------------------------------|--------:|:----------------------------------|---------------------------:|:------------------------------------------------|:-----------|------------:|
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | hh_internet_access_lag1           |                     0.2035 | Households with internet access                 | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | internet_daily_use_lag1           |                     0.1839 | Daily internet users                            | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | internet_use_last_3m_lag1         |                    -0.9328 | Internet users, last 3 months                   | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | internet_banking_lag1             |                    -0.8110 | Internet banking users                          | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | social_network_use_lag1           |                     0.3587 | Social network users                            | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | online_purchase_12m_lag1          |                    -0.0663 | Online shoppers, last 12 months                 | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | log_gdp_pps_per_inhabitant_lag1   |                    -0.3503 | GDP per inhabitant (log PPS)                    | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | employment_rate_20_64_lag1        |                    -1.6712 | Employment rate 20-64                           | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | unemp_rate_15_74_lag1             |                     6.9642 | Total unemployment rate 15-74                   | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | emp_share_info_comm_lag1          |                     0.1162 | Employment share: information and communication | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | emp_share_industry_lag1           |                     0.1110 | Employment share: industry                      | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | emp_share_high_tech_lag1          |                    -0.3006 | Employment share: high-tech sectors             | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | emp_share_knowledge_services_lag1 |                     0.6579 | Employment share: knowledge-intensive services  | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | rd_expenditure_pct_gdp_lag1       |                     0.1467 | R&D expenditure (% of GDP)                      | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | youth_population_share_lag1       |                    -0.6455 | Population share aged 15-29                     | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | log_population_total_lag1         |                    -0.5397 | Population (log)                                | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | log_population_density_lag1       |                     0.1845 | Population density (log)                        | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | tertiary_attainment_25_64_lag1    |                     0.2585 | Tertiary attainment 25-64                       | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | tertiary_attainment_25_34_lag1    |                    -0.0809 | Tertiary attainment 25-34                       | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | early_leavers_18_24_lag1          |                     0.3535 | Early leavers from education 18-24              | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | adult_learning_25_64_lag1         |                     0.3521 | Adult learning participation 25-64              | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | year                              |                     0.3593 | Year                                            | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | covid_flag                        |                     0.8136 | COVID year (2020-2021)                          | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | country_BE                        |                     0.0000 | country_BE                                      | no         |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | country_BG                        |                    -4.8734 | country_BG                                      | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | country_CY                        |                     0.0000 | country_CY                                      | no         |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | country_CZ                        |                     0.0000 | country_CZ                                      | no         |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | country_DE                        |                     0.0000 | country_DE                                      | no         |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | country_DK                        |                     2.0585 | country_DK                                      | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | country_EE                        |                     0.7369 | country_EE                                      | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | country_EL                        |                     1.7296 | country_EL                                      | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | country_ES                        |                     2.1628 | country_ES                                      | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | country_FI                        |                     1.8446 | country_FI                                      | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | country_FR                        |                     2.2431 | country_FR                                      | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | country_HR                        |                     0.0071 | country_HR                                      | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | country_HU                        |                    -1.5885 | country_HU                                      | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | country_IE                        |                     1.0681 | country_IE                                      | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | country_IT                        |                     3.6145 | country_IT                                      | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | country_LT                        |                    -1.0613 | country_LT                                      | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | country_LU                        |                     0.3097 | country_LU                                      | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | country_LV                        |                    -0.1343 | country_LV                                      | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | country_MT                        |                    -2.0006 | country_MT                                      | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | country_NL                        |                     0.0000 | country_NL                                      | no         |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | country_PL                        |                     0.0000 | country_PL                                      | no         |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | country_PT                        |                     1.5768 | country_PT                                      | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | country_RO                        |                     0.3491 | country_RO                                      | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | country_SE                        |                     4.1302 | country_SE                                      | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | country_SI                        |                    -1.1057 | country_SI                                      | yes        |      3.0475 |
+| structural      | 5-fold cross-validation by region, 2016-2022 |  0.0023 | country_SK                        |                     0.0000 | country_SK                                      | no         |      3.0475 |
+| structural      | 2023 validation year                         |  1.0405 | hh_internet_access_lag1           |                     0.0000 | Households with internet access                 | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | internet_daily_use_lag1           |                     0.0000 | Daily internet users                            | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | internet_use_last_3m_lag1         |                     0.0000 | Internet users, last 3 months                   | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | internet_banking_lag1             |                     0.0000 | Internet banking users                          | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | social_network_use_lag1           |                     0.0000 | Social network users                            | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | online_purchase_12m_lag1          |                     0.0000 | Online shoppers, last 12 months                 | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | log_gdp_pps_per_inhabitant_lag1   |                     0.0000 | GDP per inhabitant (log PPS)                    | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | employment_rate_20_64_lag1        |                    -1.4276 | Employment rate 20-64                           | yes        |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | unemp_rate_15_74_lag1             |                     7.4726 | Total unemployment rate 15-74                   | yes        |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | emp_share_info_comm_lag1          |                     0.0000 | Employment share: information and communication | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | emp_share_industry_lag1           |                     0.0000 | Employment share: industry                      | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | emp_share_high_tech_lag1          |                     0.0000 | Employment share: high-tech sectors             | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | emp_share_knowledge_services_lag1 |                     0.0000 | Employment share: knowledge-intensive services  | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | rd_expenditure_pct_gdp_lag1       |                     0.0000 | R&D expenditure (% of GDP)                      | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | youth_population_share_lag1       |                     0.0000 | Population share aged 15-29                     | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | log_population_total_lag1         |                     0.0000 | Population (log)                                | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | log_population_density_lag1       |                     0.0000 | Population density (log)                        | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | tertiary_attainment_25_64_lag1    |                     0.0000 | Tertiary attainment 25-64                       | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | tertiary_attainment_25_34_lag1    |                     0.0000 | Tertiary attainment 25-34                       | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | early_leavers_18_24_lag1          |                     0.0000 | Early leavers from education 18-24              | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | adult_learning_25_64_lag1         |                     0.0000 | Adult learning participation 25-64              | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | year                              |                     0.0000 | Year                                            | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | covid_flag                        |                     0.0000 | COVID year (2020-2021)                          | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | country_BE                        |                     0.0000 | country_BE                                      | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | country_BG                        |                     0.0000 | country_BG                                      | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | country_CY                        |                     0.0000 | country_CY                                      | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | country_CZ                        |                     0.0000 | country_CZ                                      | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | country_DE                        |                     0.0000 | country_DE                                      | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | country_DK                        |                     0.0000 | country_DK                                      | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | country_EE                        |                     0.0000 | country_EE                                      | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | country_EL                        |                     0.0000 | country_EL                                      | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | country_ES                        |                     0.0000 | country_ES                                      | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | country_FI                        |                     0.0000 | country_FI                                      | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | country_FR                        |                     0.0000 | country_FR                                      | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | country_HR                        |                     0.0000 | country_HR                                      | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | country_HU                        |                     0.0000 | country_HU                                      | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | country_IE                        |                     0.0000 | country_IE                                      | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | country_IT                        |                     0.0000 | country_IT                                      | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | country_LT                        |                     0.0000 | country_LT                                      | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | country_LU                        |                     0.0000 | country_LU                                      | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | country_LV                        |                     0.0000 | country_LV                                      | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | country_MT                        |                     0.0000 | country_MT                                      | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | country_NL                        |                     0.0000 | country_NL                                      | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | country_PL                        |                     0.0000 | country_PL                                      | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | country_PT                        |                     0.0000 | country_PT                                      | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | country_RO                        |                     0.0000 | country_RO                                      | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | country_SE                        |                     0.0000 | country_SE                                      | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | country_SI                        |                     0.0000 | country_SI                                      | no         |      3.0105 |
+| structural      | 2023 validation year                         |  1.0405 | country_SK                        |                     0.0000 | country_SK                                      | no         |      3.0105 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | hh_internet_access_lag1           |                     0.0000 | Households with internet access                 | no         |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | internet_daily_use_lag1           |                     0.0000 | Daily internet users                            | no         |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | internet_use_last_3m_lag1         |                    -0.1925 | Internet users, last 3 months                   | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | internet_banking_lag1             |                    -0.4094 | Internet banking users                          | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | social_network_use_lag1           |                     0.1686 | Social network users                            | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | online_purchase_12m_lag1          |                    -0.0165 | Online shoppers, last 12 months                 | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | log_gdp_pps_per_inhabitant_lag1   |                    -0.0333 | GDP per inhabitant (log PPS)                    | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | employment_rate_20_64_lag1        |                    -0.7047 | Employment rate 20-64                           | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | unemp_rate_15_74_lag1             |                     2.1647 | Total unemployment rate 15-74                   | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | emp_share_info_comm_lag1          |                     0.1529 | Employment share: information and communication | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | emp_share_industry_lag1           |                    -0.0818 | Employment share: industry                      | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | emp_share_high_tech_lag1          |                    -0.1761 | Employment share: high-tech sectors             | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | emp_share_knowledge_services_lag1 |                     0.0954 | Employment share: knowledge-intensive services  | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | rd_expenditure_pct_gdp_lag1       |                     0.0594 | R&D expenditure (% of GDP)                      | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | youth_population_share_lag1       |                    -0.2472 | Population share aged 15-29                     | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | log_population_total_lag1         |                    -0.2250 | Population (log)                                | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | log_population_density_lag1       |                     0.0888 | Population density (log)                        | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | tertiary_attainment_25_64_lag1    |                     0.0000 | Tertiary attainment 25-64                       | no         |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | tertiary_attainment_25_34_lag1    |                    -0.0766 | Tertiary attainment 25-34                       | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | early_leavers_18_24_lag1          |                     0.2486 | Early leavers from education 18-24              | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | adult_learning_25_64_lag1         |                     0.5709 | Adult learning participation 25-64              | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | year                              |                     0.1630 | Year                                            | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | covid_flag                        |                     0.8117 | COVID year (2020-2021)                          | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | youth_unemp_rate_15_29_lag1       |                     6.7565 | Youth unemployment rate 15-29 (t-1)             | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | country_BE                        |                     0.0971 | country_BE                                      | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | country_BG                        |                    -1.7386 | country_BG                                      | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | country_CY                        |                     0.0000 | country_CY                                      | no         |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | country_CZ                        |                     0.0000 | country_CZ                                      | no         |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | country_DE                        |                     0.0000 | country_DE                                      | no         |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | country_DK                        |                     0.0000 | country_DK                                      | no         |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | country_EE                        |                     0.0000 | country_EE                                      | no         |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | country_EL                        |                     0.5712 | country_EL                                      | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | country_ES                        |                     0.3965 | country_ES                                      | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | country_FI                        |                     0.0000 | country_FI                                      | no         |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | country_FR                        |                     0.6498 | country_FR                                      | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | country_HR                        |                     0.0000 | country_HR                                      | no         |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | country_HU                        |                    -0.5365 | country_HU                                      | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | country_IE                        |                     0.0000 | country_IE                                      | no         |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | country_IT                        |                     0.7302 | country_IT                                      | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | country_LT                        |                     0.0000 | country_LT                                      | no         |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | country_LU                        |                     0.0000 | country_LU                                      | no         |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | country_LV                        |                     0.0000 | country_LV                                      | no         |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | country_MT                        |                    -0.1826 | country_MT                                      | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | country_NL                        |                    -0.4862 | country_NL                                      | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | country_PL                        |                    -0.0638 | country_PL                                      | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | country_PT                        |                     0.1456 | country_PT                                      | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | country_RO                        |                     0.0000 | country_RO                                      | no         |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | country_SE                        |                     0.8808 | country_SE                                      | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | country_SI                        |                    -0.3552 | country_SI                                      | yes        |      2.7758 |
+| autoregressive  | 5-fold cross-validation by region, 2016-2022 |  0.0053 | country_SK                        |                     0.0000 | country_SK                                      | no         |      2.7758 |
+| autoregressive  | 2023 validation year                         |  0.7881 | hh_internet_access_lag1           |                     0.0000 | Households with internet access                 | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | internet_daily_use_lag1           |                     0.0000 | Daily internet users                            | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | internet_use_last_3m_lag1         |                     0.0000 | Internet users, last 3 months                   | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | internet_banking_lag1             |                     0.0000 | Internet banking users                          | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | social_network_use_lag1           |                     0.0000 | Social network users                            | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | online_purchase_12m_lag1          |                     0.0000 | Online shoppers, last 12 months                 | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | log_gdp_pps_per_inhabitant_lag1   |                     0.0000 | GDP per inhabitant (log PPS)                    | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | employment_rate_20_64_lag1        |                     0.0000 | Employment rate 20-64                           | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | unemp_rate_15_74_lag1             |                     0.9001 | Total unemployment rate 15-74                   | yes        |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | emp_share_info_comm_lag1          |                     0.0000 | Employment share: information and communication | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | emp_share_industry_lag1           |                     0.0000 | Employment share: industry                      | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | emp_share_high_tech_lag1          |                     0.0000 | Employment share: high-tech sectors             | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | emp_share_knowledge_services_lag1 |                     0.0000 | Employment share: knowledge-intensive services  | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | rd_expenditure_pct_gdp_lag1       |                     0.0000 | R&D expenditure (% of GDP)                      | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | youth_population_share_lag1       |                     0.0000 | Population share aged 15-29                     | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | log_population_total_lag1         |                     0.0000 | Population (log)                                | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | log_population_density_lag1       |                     0.0000 | Population density (log)                        | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | tertiary_attainment_25_64_lag1    |                     0.0000 | Tertiary attainment 25-64                       | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | tertiary_attainment_25_34_lag1    |                     0.0000 | Tertiary attainment 25-34                       | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | early_leavers_18_24_lag1          |                     0.0000 | Early leavers from education 18-24              | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | adult_learning_25_64_lag1         |                     0.0000 | Adult learning participation 25-64              | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | year                              |                     0.0000 | Year                                            | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | covid_flag                        |                     0.0072 | COVID year (2020-2021)                          | yes        |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | youth_unemp_rate_15_29_lag1       |                     8.3499 | Youth unemployment rate 15-29 (t-1)             | yes        |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | country_BE                        |                     0.0000 | country_BE                                      | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | country_BG                        |                     0.0000 | country_BG                                      | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | country_CY                        |                     0.0000 | country_CY                                      | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | country_CZ                        |                     0.0000 | country_CZ                                      | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | country_DE                        |                     0.0000 | country_DE                                      | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | country_DK                        |                     0.0000 | country_DK                                      | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | country_EE                        |                     0.0000 | country_EE                                      | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | country_EL                        |                     0.0000 | country_EL                                      | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | country_ES                        |                     0.0000 | country_ES                                      | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | country_FI                        |                     0.0000 | country_FI                                      | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | country_FR                        |                     0.0000 | country_FR                                      | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | country_HR                        |                     0.0000 | country_HR                                      | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | country_HU                        |                     0.0000 | country_HU                                      | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | country_IE                        |                     0.0000 | country_IE                                      | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | country_IT                        |                     0.0000 | country_IT                                      | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | country_LT                        |                     0.0000 | country_LT                                      | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | country_LU                        |                     0.0000 | country_LU                                      | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | country_LV                        |                     0.0000 | country_LV                                      | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | country_MT                        |                     0.0000 | country_MT                                      | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | country_NL                        |                     0.0000 | country_NL                                      | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | country_PL                        |                     0.0000 | country_PL                                      | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | country_PT                        |                     0.0000 | country_PT                                      | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | country_RO                        |                     0.0000 | country_RO                                      | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | country_SE                        |                     0.0000 | country_SE                                      | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | country_SI                        |                     0.0000 | country_SI                                      | no         |      2.7289 |
+| autoregressive  | 2023 validation year                         |  0.7881 | country_SK                        |                     0.0000 | country_SK                                      | no         |      2.7289 |

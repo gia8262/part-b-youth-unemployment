@@ -8,12 +8,17 @@ Reads
     outputs/tables/stage1_summary.json, stage2_summary.json
     data/raw/NUTS_RG_20M_2024_4326_LEVL_2.geojson      region boundaries
     .env (optional)                                    ADZUNA_APP_ID, ADZUNA_APP_KEY
+    data/raw/lfst_r_lfu3rt.csv, demo_r_pjangrp3.csv    only for the optional Adzuna figure
 
 Writes (outputs/figures/, with captions in captions.md)
     fig_14_map_stage1_test_residuals          where the preferred Stage 1 model under- and over-predicts
     fig_15_map_prediction_2026                predicted youth unemployment rate 2026 (deck)
     fig_16_maps_observed_2025_predicted_2026  observed 2025, predicted 2026 and the predicted change
-    fig_17_junior_ads_vs_youth_unemployment   only if Adzuna credentials are present in .env
+
+Writes only if Adzuna credentials are present in .env
+    data/raw/adzuna_geodata_<country>_<date>.json     raw API responses of the snapshot
+    outputs/tables/tab_35_adzuna_junior_ads           matched regions and ads per 1,000 young residents
+    outputs/figures/fig_17_junior_ads_vs_youth_unemployment
 
 The map of the observed 2025 target on its own is fig_02 (03_descriptives.py); here it is
 redrawn next to the 2026 prediction on the same colour scale so the two can be compared.
@@ -36,13 +41,19 @@ from utils import (
     COLOR_TEXT_MUTED,
     DIVERGING_BLUE_RED_MAP,
     FIGURES_DIR,
+    FORECAST_TARGET_YEAR,
+    MAP_INSET_NOTE,
     PROCESSED_DATA_DIR,
     RAW_DATA_DIR,
     REPO_ROOT,
     SEQUENTIAL_BLUES,
+    SOURCE_NOTE_MAP,
     TABLES_DIR,
     TARGET_COLUMN,
+    YOUTH_UNEMPLOYMENT_MAP_BREAKS,
     apply_plot_style,
+    in_sentence,
+    join_names,
     plot_nuts2_choropleth,
     print_section,
     read_raw_dataset_long,
@@ -54,8 +65,9 @@ from utils import (
 apply_plot_style()
 import matplotlib.pyplot as plt  # noqa: E402  (imported after the backend is set)
 
-OBSERVED_YEAR, FORECAST_YEAR = 2025, 2026
-RATE_CLASS_BREAKS = [5, 7.5, 10, 15, 20, 30]          # same classes as fig_02
+FORECAST_YEAR = FORECAST_TARGET_YEAR          # 2026
+OBSERVED_YEAR = FORECAST_YEAR - 1             # latest year with published rates
+RATE_CLASS_BREAKS = YOUTH_UNEMPLOYMENT_MAP_BREAKS   # same classes as fig_02
 RESIDUAL_CLASS_BREAKS = [-5, -3, -1, 1, 3, 5]
 RESIDUAL_CLASS_LABELS = [
     "over-predicted by more than 5", "over-predicted by 3 to 5", "over-predicted by 1 to 3", "within 1 point",
@@ -68,20 +80,11 @@ CHANGE_CLASS_LABELS = [
 ]
 
 
-def join_names(names: list[str]) -> str:
-    """'A, B and C' from a list of names."""
-    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
-
-
-def in_sentence(text: str) -> str:
-    """Lower-case only the first letter, so that acronyms such as AI and OJA keep their capitals."""
-    return text[0].lower() + text[1:]
-
-
 # --------------------------------------------------------------------------- #
 # Maps
 # --------------------------------------------------------------------------- #
-def map_test_residuals(predictions: pd.DataFrame, stage1_summary: dict, region_names: pd.Series) -> None:
+def map_test_residuals(predictions: pd.DataFrame, stage1_summary: dict, region_names: pd.Series,
+                       country_names: pd.Series) -> None:
     """fig_14: mean test residual (2024-2025) of the preferred Stage 1 model per region."""
     mean_residual = predictions.groupby("geo")["preferred_residual"].mean()
     preferred = stage1_summary["preferred_overall"]
@@ -91,7 +94,7 @@ def map_test_residuals(predictions: pd.DataFrame, stage1_summary: dict, region_n
                           no_data_label="not in the test set\n(no published value)")
     axis.set_title(f"Test errors {predictions['year'].min()}-{predictions['year'].max()} of the preferred Stage 1 model\n"
                    f"({preferred['model_label']}, {preferred['specification']} specification; mean of the test years)")
-    save_figure(figure, "fig_14_map_stage1_test_residuals")
+    save_figure(figure, "fig_14_map_stage1_test_residuals", source_note=SOURCE_NOTE_MAP)
 
     under = mean_residual[mean_residual > 1]
     over = mean_residual[mean_residual < -1]
@@ -112,9 +115,9 @@ def map_test_residuals(predictions: pd.DataFrame, stage1_summary: dict, region_n
         the largest over-predictions in
         {join_names([f"{region_names[code]} ({code}, {value:+.1f})" for code, value in largest_over.items()])}. Among
         countries with at least three regions in the test set, the mean error is highest in
-        {by_country.index[-1]} ({by_country['mean'].iloc[-1]:+.2f} points) and lowest in {by_country.index[0]}
-        ({by_country['mean'].iloc[0]:+.2f}). Hatched regions have no published value in the test years and
-        therefore no test error.""",
+        {country_names[by_country.index[-1]]} ({by_country['mean'].iloc[-1]:+.2f} points) and lowest in
+        {country_names[by_country.index[0]]} ({by_country['mean'].iloc[0]:+.2f}). Hatched regions have no published
+        value in the test years and therefore no test error. {MAP_INSET_NOTE}""",
     )
 
 
@@ -126,12 +129,22 @@ def map_prediction(forecast: pd.DataFrame, stage2_summary: dict) -> None:
                           f"Predicted youth unemployment\nrate 15-29 in {FORECAST_YEAR}, %")
     axis.set_title(f"Predicted youth unemployment rate (15-29) by NUTS 2 region, {FORECAST_YEAR}\n"
                    f"(model: {in_sentence(stage2_summary['preferred']['description'])})")
-    save_figure(figure, "fig_15_map_prediction_2026")
+    save_figure(figure, "fig_15_map_prediction_2026", source_note=SOURCE_NOTE_MAP)
 
     top = forecast.nlargest(5, "predicted_2026")
-    fallback_regions = int(forecast["model_used"].str.contains("fallback").sum())
+    fallback = forecast[forecast["model_used"].str.contains("fallback")]
+    fallback_sentence = ""
+    if len(fallback):
+        fallback_sentence = (f"for the {len(fallback)} regions without a published {OBSERVED_YEAR} rate the prediction comes "
+                             f"from the fallback model ({join_names(sorted(fallback['model_used'].unique()))}), because "
+                             "the autoregressive version needs last year's value. ")
     above_20 = forecast[forecast["predicted_2026"] >= 20]
     above_20_by_country = above_20["country_name"].value_counts()
+    carried_forward = stage2_summary["forecast_2026"].get("features_carried_forward", [])
+    carried_sentence = ""
+    if carried_forward:
+        carried_sentence = (f"{join_names(carried_forward)} for {OBSERVED_YEAR} {'is' if len(carried_forward) == 1 else 'are'} "
+                            "not published yet and were carried forward from the latest available year. ")
     info = stage2_summary["forecast_2026"]
     test_error = stage2_summary["preferred"]["test"]
     band_half_width = (forecast["interval_high"] - forecast["interval_low"]).median() / 2
@@ -140,18 +153,15 @@ def map_prediction(forecast: pd.DataFrame, stage2_summary: dict) -> None:
         f"Forward prediction: youth unemployment rate (15-29) in {FORECAST_YEAR} by NUTS 2 region",
         f"""The map applies the preferred Stage 2 model ({in_sentence(stage2_summary['preferred']['description'])}), refitted on
         target years 2024-2025, to the {OBSERVED_YEAR} values of the features. It covers all {len(forecast)} EU27
-        NUTS 2 regions; for the {fallback_regions} regions without a published {OBSERVED_YEAR} rate the structural
-        version of the same model is used, because the autoregressive version needs last year's value. The
+        NUTS 2 regions; {fallback_sentence}The
         predicted rate has a mean of {info['mean']:.1f}% and a median of {info['median']:.1f}% and ranges from
         {info['min']:.1f}% to {info['max']:.1f}%. {len(above_20)} regions are predicted at 20% or more
-        ({join_names([f"{count} in {country}" for country, count in above_20_by_country.head(4).items()])}); the
+        ({join_names([f"{count} in {country}" for country, count in above_20_by_country.items()])}); the
         five highest are {join_names([f"{row.region_name} ({row.geo}, {row.predicted_2026:.1f}%)" for row in top.itertuples()])}.
         On the {OBSERVED_YEAR} test year this model had an RMSE of {test_error['rmse']:.2f} points and a mean absolute
         error of {test_error['mae']:.2f}, and {int(info['interval_coverage'] * 100)}% of its errors fell within about
         {band_half_width:.1f} points of the prediction, so differences between neighbouring colour classes are
-        often within the error margin. GDP per inhabitant and R&D expenditure for {OBSERVED_YEAR} are not published
-        yet and were carried forward from the latest available year. The outermost regions lie outside the map
-        frame; their predictions are in tab_34.""",
+        often within the error margin. {carried_sentence}{MAP_INSET_NOTE}""",
     )
 
 
@@ -171,7 +181,7 @@ def maps_observed_and_predicted(region_year: pd.DataFrame, forecast: pd.DataFram
                           class_labels=CHANGE_CLASS_LABELS, no_data_label=f"no {OBSERVED_YEAR} value")
     axes[2].set_title(f"Predicted change {OBSERVED_YEAR} to {FORECAST_YEAR}")
     figure.tight_layout()
-    save_figure(figure, "fig_16_maps_observed_2025_predicted_2026")
+    save_figure(figure, "fig_16_maps_observed_2025_predicted_2026", source_note=SOURCE_NOTE_MAP)
 
     with_change = forecast.dropna(subset=["predicted_change_from_2025"])
     rising = with_change[with_change["predicted_change_from_2025"] > 0.5]
@@ -304,9 +314,9 @@ def junior_ads_figure(adzuna_regions: pd.DataFrame, lookup: pd.DataFrame) -> Non
     axis.set_ylabel(f"Youth unemployment rate 15-29, %, {OBSERVED_YEAR}")
     axis.set_title("Junior job ads and youth unemployment")
     snapshot = usable["snapshot_date"].iloc[0]
-    figure.text(0.01, -0.02, f"Job ad counts: Jobs by Adzuna (https://www.adzuna.com), API snapshot of {snapshot}. "
-                             "Unemployment and population: Eurostat.", fontsize=7.5, color=COLOR_TEXT_MUTED)
-    save_figure(figure, "fig_17_junior_ads_vs_youth_unemployment")
+    save_figure(figure, "fig_17_junior_ads_vs_youth_unemployment",
+                source_note=f"Job ad counts: Jobs by Adzuna (https://www.adzuna.com), API snapshot of {snapshot}. "
+                            "Unemployment and population: Eurostat.")
     correlation = usable[["junior_ads_per_1000_young", "youth_unemp_rate_2025"]].corr().iloc[0, 1]
     write_caption(
         "fig_17_junior_ads_vs_youth_unemployment",
@@ -334,7 +344,11 @@ def optional_adzuna_step(lookup: pd.DataFrame) -> None:
     try:
         junior_ads_figure(fetch_adzuna_junior_ads(app_id, app_key), lookup)
     except Exception as error:  # noqa: BLE001 - an optional add-on must never break the maps
-        print(f"  Adzuna step failed ({type(error).__name__}: {error}). The maps above are not affected.")
+        # Only the error type and the HTTP status are printed: the message of a failed request
+        # contains the full URL, and the URL contains the API key.
+        status = getattr(getattr(error, "response", None), "status_code", None)
+        print(f"  Adzuna step failed ({type(error).__name__}" + (f", HTTP status {status}" if status else "")
+              + "). The maps above are not affected.")
 
 
 # --------------------------------------------------------------------------- #
@@ -348,9 +362,10 @@ def main() -> None:
     stage1_summary = json.loads((TABLES_DIR / "stage1_summary.json").read_text(encoding="utf-8"))
     stage2_summary = json.loads((TABLES_DIR / "stage2_summary.json").read_text(encoding="utf-8"))
     region_names = lookup.set_index("code")["name"]
+    country_names = lookup.drop_duplicates("country").set_index("country")["country_name"]
 
     print_section("MAPS")
-    map_test_residuals(predictions, stage1_summary, region_names)
+    map_test_residuals(predictions, stage1_summary, region_names, country_names)
     map_prediction(forecast, stage2_summary)
     maps_observed_and_predicted(region_year, forecast)
 

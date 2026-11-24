@@ -1,5 +1,5 @@
 # Part B: predicting regional youth unemployment in the EU
-# Python 3.11 or newer (developed and tested on Python 3.12.7).
+# Python 3.12 or newer (developed and tested on Python 3.12.7; pyproj 3.8 needs 3.12).
 # Versions are pinned to the ones the pipeline was tested with.
 eurostat==1.1.1
 pandas==2.2.2

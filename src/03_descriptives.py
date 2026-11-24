@@ -46,14 +46,20 @@ from utils import (
     DIVERGING_BLUE_RED,
     FEATURE_GROUP,
     LAGGED_TARGET_COLUMN,
+    LATEST_TARGET_YEAR,
+    MAP_INSET_NOTE,
     PROCESSED_DATA_DIR,
     ROBUSTNESS_TARGET_COLUMN,
     SEQUENTIAL_BLUES,
+    SOURCE_NOTE_MAP,
     STAGE2_EXTRA_FEATURES,
     STRUCTURAL_FEATURES,
     TARGET_COLUMN,
+    YOUTH_UNEMPLOYMENT_MAP_BREAKS,
     apply_plot_style,
     feature_label,
+    in_sentence,
+    join_names,
     plot_nuts2_choropleth,
     print_section,
     save_figure,
@@ -66,7 +72,7 @@ import matplotlib.pyplot as plt  # noqa: E402  (imported after the backend is se
 from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
 
-MAP_YEAR = 2025
+MAP_YEAR = LATEST_TARGET_YEAR   # the map and the AI scatter show the latest published year
 # Country codes are written in ink, not in the series colour, except for this one strip of
 # labels where a darker step of each group colour ties the code to its group.
 COLOR_GROUP_TEXT = {
@@ -75,17 +81,7 @@ COLOR_GROUP_TEXT = {
     "Northern and Western Europe": "#1c5cab",
 }
 HIGH_CORRELATION_THRESHOLD = 0.80
-
-
-def in_sentence(label: str) -> str:
-    """Lower-case the first letter of a label for use inside a sentence (acronyms stay)."""
-    first_word = label.split()[0]
-    return label if first_word.isupper() else label[0].lower() + label[1:]
-
-
-def join_names(names: list[str]) -> str:
-    """'A, B and C' from a list of names."""
-    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+NEGLIGIBLE_CORRELATION = 0.10   # a within-country correlation below this is described as close to zero
 
 
 # --------------------------------------------------------------------------- #
@@ -261,12 +257,11 @@ def figure_target_distribution(panel: pd.DataFrame, by_year: pd.DataFrame) -> No
 def figure_target_map(region_year: pd.DataFrame, lookup: pd.DataFrame) -> None:
     """fig_02: NUTS 2 map of the target in the latest year."""
     latest = region_year[region_year["year"] == MAP_YEAR].set_index("geo")[TARGET_COLUMN]
-    class_breaks = [5, 7.5, 10, 15, 20, 30]
     figure, axis = plt.subplots(figsize=(7.6, 7.4))
-    plot_nuts2_choropleth(axis, latest, class_breaks, SEQUENTIAL_BLUES, "Youth unemployment\nrate 15-29, %",
-                          no_data_label="not published\n(low reliability)")
+    plot_nuts2_choropleth(axis, latest, YOUTH_UNEMPLOYMENT_MAP_BREAKS, SEQUENTIAL_BLUES,
+                          "Youth unemployment\nrate 15-29, %", no_data_label="not published")
     axis.set_title(f"Youth unemployment rate (15-29) by NUTS 2 region, {MAP_YEAR}")
-    save_figure(figure, "fig_02_map_youth_unemployment_2025")
+    save_figure(figure, "fig_02_map_youth_unemployment_2025", source_note=SOURCE_NOTE_MAP)
 
     published = latest.dropna()
     names = lookup.set_index("code")["name"]
@@ -278,6 +273,8 @@ def figure_target_map(region_year: pd.DataFrame, lookup: pd.DataFrame) -> None:
     latest_flags = region_year[region_year["year"] == MAP_YEAR].set_index("geo")[f"{TARGET_COLUMN}_flag"].fillna("")
     not_published = latest.index[latest.isna()]
     flagged_unreliable = int(latest_flags[not_published].str.contains("u").sum())
+    flag_share_text = ("all of them carry" if flagged_unreliable == len(not_published)
+                       else f"{flagged_unreliable} of them carry")
     write_caption(
         "fig_02_map_youth_unemployment_2025",
         f"Youth unemployment rate (15-29) by NUTS 2 region, {MAP_YEAR}",
@@ -293,8 +290,7 @@ def figure_target_map(region_year: pd.DataFrame, lookup: pd.DataFrame) -> None:
         {country_gap.iloc[0]:.1f} points in {country_names[country_gap.index[0]]} and {country_gap.iloc[1]:.1f}
         points in {country_names[country_gap.index[1]]}, which is why a regional rather than a national prediction
         is useful for targeting funds. The {len(not_published)} hatched regions have no published value
-        ({flagged_unreliable} of them carry Eurostat's low-reliability flag). Canarias, Madeira, Acores and the
-        French overseas regions lie outside the map frame; their values are in the data files.""",
+        ({flag_share_text} Eurostat's low-reliability flag). {MAP_INSET_NOTE}""",
     )
 
 
@@ -469,7 +465,7 @@ def figure_ai_oja_scatter(panel_stage2: pd.DataFrame) -> None:
 
     def describe_within(overall: float, within: float) -> str:
         """Words for how the within-country correlation compares with the overall one."""
-        if abs(within) < 0.10:
+        if abs(within) < NEGLIGIBLE_CORRELATION:
             return "close to zero, so the overall relationship reflects differences between countries"
         if abs(within) < 0.5 * abs(overall):
             return "weaker than the overall one, so much of the relationship reflects differences between countries"

@@ -1,14 +1,18 @@
-check,specification,model,n_train,n_test,test_rmse,test_mae,test_r2,persistence_rmse_same_rows,rmse_change_vs_main,rmse_vs_persistence_pct
-main run,structural,Random forest,1698,404,2.619,1.841,0.858,2.956,0.000,-11.381
-target 15-24 instead of 15-29,structural,Random forest,1464,341,4.067,2.965,0.810,3.987,1.448,2.008
-drop low-reliability (u) rows,structural,Random forest,1422,316,2.551,1.883,0.837,2.653,-0.068,-3.838
-drop COVID target years 2020-2021 from training,structural,Random forest,1305,404,2.771,1.964,0.841,2.956,0.152,-6.248
-"gradient boosting, imputed features",structural,Gradient boosting,1698,404,2.708,1.911,0.848,2.956,0.089,-8.381
-"gradient boosting, native missing values (no imputation)",structural,Gradient boosting,1698,404,2.732,1.921,0.845,2.956,0.113,-7.567
-without lagged total unemployment rate 15-74,structural,Random forest,1698,404,2.848,2.076,0.832,2.956,0.229,-3.635
-main run,autoregressive,Random forest,1698,404,2.632,1.768,0.857,2.956,0.000,-10.954
-target 15-24 instead of 15-29,autoregressive,Random forest,1464,341,3.788,2.727,0.835,3.987,1.156,-4.985
-drop low-reliability (u) rows,autoregressive,Random forest,1422,316,2.449,1.782,0.850,2.653,-0.183,-7.709
-drop COVID target years 2020-2021 from training,autoregressive,Random forest,1305,404,2.733,1.898,0.845,2.956,0.101,-7.525
-"gradient boosting, imputed features",autoregressive,Gradient boosting,1698,404,2.742,1.790,0.844,2.956,0.111,-7.215
-"gradient boosting, native missing values (no imputation)",autoregressive,Gradient boosting,1698,404,2.739,1.777,0.845,2.956,0.107,-7.324
+check,specification,model,n_train,n_test,test_rmse,test_mae,test_r2,persistence_rmse_same_rows,rmse_minus_persistence,rmse_minus_persistence_ci95_low,rmse_minus_persistence_ci95_high,rmse_change_vs_main,rmse_vs_persistence_pct,reliably_better_than_persistence
+main run,structural,Random forest,1698,404,2.609,1.824,0.859,2.956,-0.347,-0.690,0.038,0.000,-11.732,no
+"main run, test rows without the low-reliability flag",structural,Random forest,1698,316,2.581,1.902,0.834,2.653,-0.072,-0.414,0.287,-0.028,-2.725,no
+"main run, test rows with the low-reliability flag",structural,Random forest,1698,88,2.707,1.545,0.889,3.850,-1.144,-2.013,-0.268,0.098,-29.705,yes
+target 15-24 instead of 15-29,structural,Random forest,1464,341,3.994,2.906,0.817,3.987,0.007,-0.430,0.448,1.385,0.175,no
+drop low-reliability (u) rows from training and test,structural,Random forest,1422,316,2.523,1.857,0.841,2.653,-0.131,-0.474,0.224,-0.086,-4.924,no
+drop COVID target years 2020-2021 from training,structural,Random forest,1305,404,2.735,1.926,0.845,2.956,-0.221,-0.596,0.199,0.126,-7.464,no
+"gradient boosting, imputed features",structural,Gradient boosting,1698,404,2.790,1.958,0.839,2.956,-0.166,-0.543,0.260,0.181,-5.601,no
+"gradient boosting, native missing values (no imputation)",structural,Gradient boosting,1698,404,2.737,1.928,0.845,2.956,-0.219,-0.594,0.190,0.128,-7.399,no
+without lagged total unemployment rate 15-74,structural,Random forest,1698,404,2.814,2.019,0.836,2.956,-0.142,-0.519,0.263,0.205,-4.798,no
+main run,autoregressive,Random forest,1698,404,2.577,1.753,0.863,2.956,-0.379,-0.638,-0.088,0.000,-12.817,yes
+"main run, test rows without the low-reliability flag",autoregressive,Random forest,1698,316,2.483,1.811,0.846,2.653,-0.170,-0.412,0.096,-0.093,-6.401,no
+"main run, test rows with the low-reliability flag",autoregressive,Random forest,1698,88,2.887,1.545,0.874,3.850,-0.963,-1.642,-0.301,0.310,-25.013,yes
+target 15-24 instead of 15-29,autoregressive,Random forest,1464,341,3.787,2.707,0.835,3.987,-0.200,-0.550,0.154,1.210,-5.013,no
+drop low-reliability (u) rows from training and test,autoregressive,Random forest,1422,316,2.419,1.777,0.854,2.653,-0.234,-0.487,0.022,-0.158,-8.828,no
+drop COVID target years 2020-2021 from training,autoregressive,Random forest,1305,404,2.671,1.851,0.852,2.956,-0.285,-0.580,0.039,0.094,-9.640,no
+"gradient boosting, imputed features",autoregressive,Gradient boosting,1698,404,2.769,1.828,0.841,2.956,-0.187,-0.450,0.086,0.192,-6.323,no
+"gradient boosting, native missing values (no imputation)",autoregressive,Gradient boosting,1698,404,2.771,1.823,0.841,2.956,-0.184,-0.453,0.076,0.194,-6.239,no

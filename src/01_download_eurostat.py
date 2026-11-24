@@ -8,9 +8,10 @@ Writes
                                   eurostat.get_data_df(flags=True): one row per series,
                                   one '<period>_value' and '<period>_flag' column per period
     data/raw/pull_log.csv         one line appended per download (code, pull date, rows,
-                                  years covered, geo codes count, filters)
-    outputs/tables/tab_01_download_summary.(csv|md)
-    outputs/tables/tab_02_ict_ai_granularity_by_country.(csv|md)
+                                  observations, years covered, geo codes count, Eurostat's
+                                  last update of the dataset, filters)
+    outputs/tables/tab_01_download_summary.(csv|md)                what came back, with filters and links
+    outputs/tables/tab_02_ict_ai_granularity_by_country.(csv|md)   territorial level per country
 
 How it works, for every dataset in DATASET_PULLS:
     1. print the dataset's dimensions and, for each dimension we filter on, every
@@ -19,11 +20,13 @@ How it works, for every dataset in DATASET_PULLS:
     3. pull the filtered data with flags, save it, and log the pull.
 
 Caching: a dataset that is already in data/raw/ is NOT downloaded again, so the
-analysis stays on one data vintage. Use `--refresh` to re-download everything
-(this overwrites the cached files) or `--only <code> [<code> ...]` for selected datasets.
+analysis stays on one data vintage and a re-run needs no network connection. Use
+`--refresh` to re-download everything (this overwrites the cached files) or
+`--only <code> [<code> ...]` for selected datasets. The two summary tables are always
+rebuilt from the cached files and the pull log.
 
-Hard rule: if a pull fails the script stops and reports the dataset code. It never
-substitutes, simulates or fills in values.
+If a pull fails the script stops and reports the dataset code. It never substitutes,
+simulates or fills in values.
 
 Run from the repository root:  python src/01_download_eurostat.py
 """
@@ -40,6 +43,7 @@ import pandas as pd
 
 from utils import (
     EU27_COUNTRY_CODES,
+    FIRST_FEATURE_YEAR,
     FIRST_PULL_YEAR,
     PULL_LOG_PATH,
     RAW_DATA_DIR,
@@ -59,59 +63,60 @@ from utils import (
 # the granularity fill.
 # --------------------------------------------------------------------------- #
 DATASET_PULLS = [
-    # ---- 2.1 Target ---------------------------------------------------------
+    # ---- Target -------------------------------------------------------------
     {
         "code": "lfst_r_lfu3rt",
-        "group": "2.1 target",
+        "group": "target",
         "content": "Unemployment rate by age (15-29 target, 15-24 robustness, 15-74 lagged feature)",
         "filters": {"sex": ["T"], "isced11": ["TOTAL"], "age": ["Y15-29", "Y15-24", "Y15-74"]},
     },
-    # ---- 2.2 Digital adoption, households and individuals ---------------------
+    # ---- Digital adoption, households and individuals -------------------------
     {
         "code": "isoc_r_iacc_h",
-        "group": "2.2 digital (ICT survey)",
+        "group": "digital (ICT survey)",
         "content": "Households with internet access at home, % of households",
         "filters": {},
     },
     {
         "code": "isoc_r_broad_h",
-        "group": "2.2 digital (ICT survey)",
+        "group": "digital (ICT survey)",
         "content": "Households with broadband access, % of households",
         "filters": {"unit": ["PC_HH"]},
     },
     {
         "code": "isoc_r_iuse_i",
-        "group": "2.2 digital (ICT survey)",
+        "group": "digital (ICT survey)",
         "content": "Individuals: daily internet use, use in last 3 months, internet banking, social networks",
         "filters": {"indic_is": ["I_IDAY", "I_IU3", "I_IUBK", "I_IUSNET"], "unit": ["PC_IND"]},
     },
     {
         "code": "isoc_r_blt12_i",
-        "group": "2.2 digital (ICT survey)",
+        "group": "digital (ICT survey)",
         "content": "Individuals who ordered goods or services online in the last 12 months",
         "filters": {"indic_is": ["I_BLT12"], "unit": ["PC_IND"]},
     },
     {
         "code": "isoc_r_gov_i",
-        "group": "2.2 digital (ICT survey)",
-        # All three codes are pulled because the headline indicator changed
-        # definition in 2022 (I_IUGOV12 until 2021, I_IUGOV1 from 2022).
+        "group": "digital (ICT survey)",
+        # The headline indicator changed definition in 2022 (I_IUGOV12 until 2021,
+        # I_IUGOV1 from 2022). I_IGOV12RT (submitting completed forms) was pulled as a
+        # possible bridge between the two; it also ends in 2021 and is not used.
         "content": "Individuals interacting online with public authorities (old and new definition)",
         "filters": {"indic_is": ["I_IUGOV12", "I_IUGOV1", "I_IGOV12RT"], "unit": ["PC_IND"]},
     },
     {
         "code": "isoc_r_cux_i",
-        "group": "2.2 digital (ICT survey)",
+        "group": "digital (ICT survey)",
         # Pulled only to document what the table holds: the catalogue title is
         # "Individuals who have never used a computer (2006-2017)". It has no
         # indic_is dimension, so there is no online job-search indicator in it.
         "content": "Individuals who have never used a computer (discontinued 2017; no job-search indicator)",
         "filters": {},
     },
-    # ---- 2.3 AI adoption and digital labour demand (Stage 2) ------------------
+    # ---- AI adoption and digital labour demand (Stage 2) ----------------------
     {
         "code": "isoc_r_eb_ain2",
-        "group": "2.3 AI and labour demand",
+        "group": "AI and labour demand",
         "content": "Enterprises (10+ employees) using at least one AI technology, regional",
         "filters": {
             "nace_r2": ["C10-S951_X_K"], "size_emp": ["GE10"],
@@ -120,7 +125,7 @@ DATASET_PULLS = [
     },
     {
         "code": "isoc_eb_ai",
-        "group": "2.3 AI and labour demand",
+        "group": "AI and labour demand",
         "content": "Enterprises (10+ employees) using at least one AI technology, national",
         "filters": {
             "size_emp": ["GE10"], "nace_r2": ["C10-S951_X_K"],
@@ -129,51 +134,51 @@ DATASET_PULLS = [
     },
     {
         "code": "isoc_sk_oja1",
-        "group": "2.3 AI and labour demand",
+        "group": "AI and labour demand",
         "content": "Share of online job ads for ICT specialists in all online job ads (quarterly, experimental)",
         "filters": {},
         "all_periods": True,   # quarterly series starts 2019-Q4; keep every quarter
     },
-    # ---- 2.4 Economic indicators --------------------------------------------
+    # ---- Economic and demographic indicators --------------------------------
     {
         "code": "nama_10r_2gdp",
-        "group": "2.4 economic",
+        "group": "economic",
         "content": "GDP per inhabitant in purchasing power standards (PPS, EU27 from 2020)",
         "filters": {"unit": ["PPS_EU27_2020_HAB"]},
     },
     {
         "code": "nama_10r_2hhinc",
-        "group": "2.4 economic",
+        "group": "economic",
         "content": "Net disposable income of households per inhabitant, PPS (optional feature)",
         "filters": {"unit": ["PPS_EU27_2020_HAB"], "direct": ["BAL"], "na_item": ["B6N"]},
     },
     {
         "code": "lfst_r_lfe2emprt",
-        "group": "2.4 economic",
+        "group": "economic",
         "content": "Employment rate, age 20-64",
         "filters": {"sex": ["T"], "age": ["Y20-64"]},
     },
     {
         "code": "lfst_r_lfe2en2",
-        "group": "2.4 economic",
+        "group": "economic",
         "content": "Employment by NACE section: total, J (information and communication), B-E (industry)",
         "filters": {"nace_r2": ["TOTAL", "J", "B-E"], "age": ["Y15-64"], "sex": ["T"]},
     },
     {
         "code": "htec_emp_reg2",
-        "group": "2.4 economic",
+        "group": "economic",
         "content": "Employment in high-technology sectors and knowledge-intensive services, % of employment",
         "filters": {"nace_r2": ["HTC", "KIS"], "unit": ["PC_EMP"], "sex": ["T"]},
     },
     {
         "code": "rd_e_gerdreg",
-        "group": "2.4 economic",
+        "group": "economic",
         "content": "R&D expenditure (GERD), all sectors, % of GDP",
         "filters": {"sectperf": ["TOTAL"], "unit": ["PC_GDP"]},
     },
     {
         "code": "demo_r_pjangrp3",
-        "group": "2.4 economic",
+        "group": "demographic",
         # demo_r_pjangrp3 is used instead of demo_r_d2jan because it already has
         # five-year age groups, so 15-29 is the sum of three rows.
         "content": "Population on 1 January: total and ages 15-19, 20-24, 25-29",
@@ -181,32 +186,40 @@ DATASET_PULLS = [
     },
     {
         "code": "demo_r_d3dens",
-        "group": "2.4 economic",
+        "group": "demographic",
         "content": "Population density, persons per km2 (table includes NUTS 2 rows)",
         "filters": {},
     },
-    # ---- 2.5 Education indicators -------------------------------------------
+    {
+        "code": "reg_area3",
+        "group": "demographic",
+        # Needed only where demo_r_d3dens has no NUTS 2 value (every region in the latest
+        # year, a few new regions in all years): density is then population / land area.
+        "content": "Land area in km2 (to compute population density where it is not published)",
+        "filters": {"landuse": ["L0008"], "unit": ["KM2"]},
+    },
+    # ---- Education indicators -----------------------------------------------
     {
         "code": "edat_lfse_04",
-        "group": "2.5 education",
+        "group": "education",
         "content": "Tertiary attainment (ISCED 5-8), age 25-64 and 25-34",
         "filters": {"sex": ["T"], "isced11": ["ED5-8"], "age": ["Y25-64", "Y25-34"]},
     },
     {
         "code": "edat_lfse_16",
-        "group": "2.5 education",
+        "group": "education",
         "content": "Early leavers from education and training, age 18-24",
         "filters": {"sex": ["T"]},
     },
     {
         "code": "trng_lfse_04",
-        "group": "2.5 education",
+        "group": "education",
         "content": "Participation in education and training in the last 4 weeks, age 25-64",
         "filters": {"sex": ["T"], "age": ["Y25-64"]},
     },
     {
         "code": "edat_lfse_22",
-        "group": "2.5 education",
+        "group": "education",
         "content": "NEET rate 15-29 (descriptive use only, never a predictor)",
         "filters": {"sex": ["T"], "age": ["Y15-29"]},
     },
@@ -220,6 +233,8 @@ GRANULARITY_REPORT_CODES = [
 
 MAX_PULL_ATTEMPTS = 3
 SECONDS_BETWEEN_REQUESTS = 1.0   # be polite to the public API
+SECONDS_BEFORE_RETRY = 5         # multiplied by the attempt number
+DATA_BROWSER_URL = "https://ec.europa.eu/eurostat/databrowser/view/{code}/default/table?lang=en"
 
 
 # --------------------------------------------------------------------------- #
@@ -282,9 +297,10 @@ def pull_dataset(dataset: dict) -> pd.DataFrame:
         except Exception as error:  # noqa: BLE001 - report any failure with the dataset code
             last_error = error
             print(f"  attempt {attempt}/{MAX_PULL_ATTEMPTS} failed: {type(error).__name__}: {error}")
-            time.sleep(5 * attempt)
+            if attempt < MAX_PULL_ATTEMPTS:
+                time.sleep(SECONDS_BEFORE_RETRY * attempt)
 
-    # Hard rule: never continue with missing or invented data.
+    # Never continue with missing or invented data.
     raise RuntimeError(
         f"PULL FAILED for dataset '{code}' after {MAX_PULL_ATTEMPTS} attempts. "
         f"Last error: {type(last_error).__name__}: {last_error}"
@@ -330,7 +346,7 @@ def append_to_pull_log(pull_description: dict, filters: dict, last_update: str) 
 # Summary tables
 # --------------------------------------------------------------------------- #
 def finest_level_by_country(code: str) -> pd.Series:
-    """For one dataset: the territorial level each EU27 country reports, over 2015+.
+    """For one dataset: the territorial level each EU27 country reports in the feature years.
 
     A country is 'NUTS2' if it has at least one NUTS 2 value in every year it
     reports at all; if the finest level changes between years the years are spelled out,
@@ -339,7 +355,7 @@ def finest_level_by_country(code: str) -> pd.Series:
     long_table = add_geo_columns(melt_eurostat_wide_to_long(read_raw_dataset(code)))
     observed = long_table.dropna(subset=["value"]).copy()
     observed["year"] = observed["period"].str[:4].astype(int)
-    observed = observed[(observed["year"] >= 2015) & observed["country"].isin(EU27_COUNTRY_CODES)]
+    observed = observed[(observed["year"] >= FIRST_FEATURE_YEAR) & observed["country"].isin(EU27_COUNTRY_CODES)]
 
     level_rank = {"NUTS2": 0, "NUTS1": 1, "national": 2}
     observed = observed[observed["geo_level"].isin(level_rank)]
@@ -374,19 +390,33 @@ def finest_level_by_country(code: str) -> pd.Series:
     return pd.Series(description_by_country, name=code)
 
 
-def build_summary_tables(catalogue: pd.DataFrame) -> None:
-    """Build and save the download summary and the ICT/AI granularity table from the cache."""
+def latest_pull_log_lines() -> pd.DataFrame:
+    """The most recent pull-log line of each dataset code (a refresh appends a new line)."""
+    if not PULL_LOG_PATH.exists():
+        return pd.DataFrame(columns=["pull_date", "eurostat_last_update", "filters"])
+    pull_log = pd.read_csv(PULL_LOG_PATH, keep_default_na=False)
+    return pull_log.drop_duplicates("code", keep="last").set_index("code")
+
+
+def build_summary_tables() -> None:
+    """Build and save the download summary and the ICT/AI granularity table.
+
+    Everything comes from the cached files and the pull log, so the tables describe the
+    data vintage that is actually used, not the state of the Eurostat database today.
+    """
     print_section("SUMMARY OF WHAT CAME BACK (computed from data/raw/)")
+    pull_log = latest_pull_log_lines()
 
     summary_rows = []
     for dataset in DATASET_PULLS:
         code = dataset["code"]
         description = describe_pull(code, read_raw_dataset(code))
-        catalogue_row = catalogue[catalogue["code"].str.lower() == code]
+        logged = pull_log.loc[code] if code in pull_log.index else {}
         summary_rows.append({
             "code": code,
             "group": dataset["group"],
             "content": dataset["content"],
+            "filters": logged.get("filters", ""),
             "series_rows": description["rows"],
             "observations": description["observations"],
             "years_covered": description["years_covered"],
@@ -394,13 +424,15 @@ def build_summary_tables(catalogue: pd.DataFrame) -> None:
             "eu27_nuts2_regions": description["eu27_nuts2_regions"],
             "eu27_countries_with_nuts2": description["eu27_countries_with_nuts2"],
             "eu27_countries_any_level": description["eu27_countries_any_level"],
-            "eurostat_last_update": catalogue_row["last update of data"].iloc[0][:10] if len(catalogue_row) else "",
+            "eurostat_last_update": str(logged.get("eurostat_last_update", ""))[:10],
+            "pull_date": str(logged.get("pull_date", ""))[:10],
+            "access_link": DATA_BROWSER_URL.format(code=code),
         })
     download_summary = pd.DataFrame(summary_rows)
-    print(download_summary.drop(columns=["content", "group"]).to_string(index=False))
+    print(download_summary.drop(columns=["content", "group", "filters", "access_link"]).to_string(index=False))
     save_table(download_summary, "tab_01_download_summary")
 
-    print_section("TERRITORIAL LEVEL PER COUNTRY, ICT SURVEY AND AI TABLES (feature years 2015+)")
+    print_section(f"TERRITORIAL LEVEL PER COUNTRY, ICT SURVEY AND AI TABLES (feature years {FIRST_FEATURE_YEAR}+)")
     granularity_table = pd.concat(
         [finest_level_by_country(code) for code in GRANULARITY_REPORT_CODES], axis=1
     )
@@ -433,22 +465,28 @@ def main() -> None:
         known_codes = [d["code"] for d in DATASET_PULLS]
         sys.exit(f"Unknown dataset code in --only. Known codes: {known_codes}")
 
-    # The catalogue (table of contents) gives each dataset's title and last update date.
-    catalogue = eurostat.get_toc_df()
-
+    catalogue = None   # Eurostat's table of contents, fetched only if something is downloaded
     for dataset in selected_pulls:
         code = dataset["code"]
         raw_path = RAW_DATA_DIR / f"{code}.csv"
-        catalogue_row = catalogue[catalogue["code"].str.lower() == code]
-        title = catalogue_row["title"].iloc[0] if len(catalogue_row) else "(not in catalogue)"
-        last_update = catalogue_row["last update of data"].iloc[0] if len(catalogue_row) else ""
-        print_section(f"{code}  |  {title}\n{dataset['group']}: {dataset['content']}")
-
-        inspect_and_validate(dataset)
+        print_section(f"{code}  |  {dataset['group']}: {dataset['content']}")
 
         if raw_path.exists() and not arguments.refresh:
             print(f"  cached: {raw_path.relative_to(RAW_DATA_DIR.parents[1])} already exists, not downloaded again")
             continue
+
+        try:
+            if catalogue is None:
+                catalogue = eurostat.get_toc_df()
+            inspect_and_validate(dataset)
+        except ValueError:
+            raise   # a requested code does not exist: the message already names the dataset
+        except Exception as error:  # noqa: BLE001 - any network failure, reported with the dataset code
+            raise RuntimeError(f"Could not read the Eurostat metadata of dataset '{code}' "
+                               f"({type(error).__name__}: {error}). Check the network connection.") from error
+        catalogue_row = catalogue[catalogue["code"].str.lower() == code]
+        print(f"  title: {catalogue_row['title'].iloc[0] if len(catalogue_row) else '(not in the catalogue)'}")
+        last_update = catalogue_row["last update of data"].iloc[0] if len(catalogue_row) else ""
 
         wide_table = pull_dataset(dataset)
         wide_table.to_csv(raw_path, index=False)
@@ -463,7 +501,7 @@ def main() -> None:
 
     all_cached = all((RAW_DATA_DIR / f"{d['code']}.csv").exists() for d in DATASET_PULLS)
     if all_cached:
-        build_summary_tables(catalogue)
+        build_summary_tables()
     else:
         print("\nSummary tables skipped: not every dataset is cached yet (run without --only).")
 

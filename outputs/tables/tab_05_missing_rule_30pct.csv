@@ -5,7 +5,7 @@ egov_interaction_old_definition,stage 1 rows,2148,47.6,30.6,yes,drop,fails the 3
 rd_expenditure_pct_gdp,stage 1 rows,2148,32.7,18.0,no,keep,passes the 30% rule
 early_leavers_18_24,stage 1 rows,2148,11.7,11.3,no,keep,passes the 30% rule
 emp_share_info_comm,stage 1 rows,2148,9.2,8.8,no,keep,passes the 30% rule
-hh_disposable_income_pps,stage 1 rows,2148,7.0,7.0,no,drop,optional feature; not yet published for 2024 in 15 countries and correlated 0.87 with GDP per inhabitant (decision of 22 Nov 2026)
+hh_disposable_income_pps,stage 1 rows,2148,7.0,7.0,no,drop,"optional feature; not yet published for 2024 in 15 countries and correlated 0.87 with GDP per inhabitant, both in logs (decision of 22 Nov 2026)"
 emp_share_high_tech,stage 1 rows,2148,6.9,6.6,no,keep,passes the 30% rule
 social_network_use,stage 1 rows,2148,24.5,3.2,no,keep,passes the 30% rule
 hh_internet_access,stage 1 rows,2148,23.5,2.2,no,keep,passes the 30% rule
@@ -22,7 +22,7 @@ emp_share_knowledge_services,stage 1 rows,2148,0.4,0.0,no,keep,passes the 30% ru
 employment_rate_20_64,stage 1 rows,2148,0.4,0.0,no,keep,passes the 30% rule
 youth_population_share,stage 1 rows,2148,0.0,0.0,no,keep,passes the 30% rule
 population_total,stage 1 rows,2148,0.0,0.0,no,keep,passes the 30% rule
-population_density,stage 1 rows,2148,0.0,0.0,no,keep,passes the 30% rule
+population_density,stage 1 rows,2148,2.4,0.0,no,keep,passes the 30% rule
 gdp_pps_per_inhabitant,stage 1 rows,2148,0.0,0.0,no,keep,passes the 30% rule
 ai_ent_share,stage 2 rows,418,71.5,0.0,no,keep,passes the 30% rule
 unemp_rate_15_74,stage 1 rows,2148,0.4,0.0,no,keep,passes the 30% rule

@@ -6,9 +6,10 @@ Nothing here reads or writes files. The module defines
     encoding that suits it: one-hot for the linear models, ordinal code for
     tree and forest, native categorical for gradient boosting;
   - the two baselines (persistence and country mean of the training years);
-  - the metrics (RMSE, MAE, R squared);
-  - hyperparameter tuning on a validation set, GroupKFold by region, and the
-    rule that picks the preferred model.
+  - the metrics (RMSE, MAE, R squared), the bootstrap interval of an RMSE
+    difference and the table row that describes both error directions;
+  - hyperparameter tuning on a validation set or by GroupKFold, GroupKFold
+    evaluation by region, and the rule that picks the preferred model.
 
 Random seed 42 everywhere.
 """
@@ -28,12 +29,33 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, OrdinalEncoder, StandardScaler
 from sklearn.tree import DecisionTreeRegressor
 
-from utils import RANDOM_SEED
+from utils import LAGGED_TARGET_COLUMN, RANDOM_SEED, STRUCTURAL_FEATURES
 
-# A region of a country that is absent from the training fold (GroupKFold with
-# single-region countries) is encoded as "unknown country"; scikit-learn warns
-# about it on every prediction, which is expected here.
+# In GroupKFold the five single-region countries (CY, EE, LU, LV, MT) are absent from the
+# training fold when their region is held out. scikit-learn warns about the unknown
+# category on every prediction; that is expected here. What happens to such a region:
+#   linear models   all country dummies are zero, so it is predicted with the effect of the
+#                   reference country (the first in alphabetical order);
+#   tree, forest    the country code is -1, below every known code;
+#   boosting        the country is treated as missing.
+# The temporal test is not affected: every test country is in the training years.
 warnings.filterwarnings("ignore", message="Found unknown categories", category=UserWarning)
+
+# Rules shared by Stage 1 and Stage 2.
+TIE_TOLERANCE = 0.05          # models within this many points of the lowest test RMSE count as tied
+PERMUTATION_REPEATS = 30      # shuffles per feature for permutation importance
+LARGE_ERROR_THRESHOLD = 3.0   # points; a miss larger than this counts as a large error
+HIGH_NEED_QUANTILE = 0.75     # the quarter of region-years with the highest actual rates is "high need"
+SMALL_POPULATION_THRESHOLD = 500_000   # residents; below this a regional survey estimate is noisy
+BOOTSTRAP_REPETITIONS = 2000
+
+# A random forest's test RMSE varies a little with the random seed, and the more trees the
+# less. Every forest that is evaluated or reported has 2,000 trees to limit that variation
+# (05_models_stage2.py measures it for the preferred forest). The grid search uses 500
+# trees per candidate to keep the run time down.
+FOREST_TREES = 2000
+FOREST_TREES_TUNING = 500
+SEED_CHECK_REPETITIONS = 10   # other seeds with which a preferred forest is refitted
 
 # Model keys in order of interpretability (most interpretable first). The order is
 # the tiebreaker when two models have practically the same test RMSE.
@@ -49,14 +71,21 @@ MODEL_LABELS = {
 }
 LINEAR_MODELS = ("ols", "lasso")
 
+# Numeric predictors of the two Stage 1 specifications. 'country' is added to both as a
+# categorical feature. Stage 2 leaves out year and the COVID flag (one training year).
+STAGE1_SPECIFICATIONS = {
+    "structural": STRUCTURAL_FEATURES + ["year", "covid_flag"],
+    "autoregressive": STRUCTURAL_FEATURES + ["year", "covid_flag", LAGGED_TARGET_COLUMN],
+}
+
 # Hyperparameter grids for the Stage 1 panel (about 1,500 training rows).
 STAGE1_PARAMETER_GRIDS = {
     "ols": {},
     "lasso": {"alpha": [float(alpha) for alpha in np.round(np.logspace(-3, 0.5, 30), 5)]},
     "decision_tree": {"max_depth": [2, 3, 4, 5, 6, 8, 10, 12], "min_samples_leaf": [5, 10, 20, 40]},
-    "random_forest": {"max_features": [0.3, 0.5, 0.8, 1.0], "min_samples_leaf": [1, 3, 5, 10]},
+    "random_forest": {"max_features": [0.1, 0.2, 0.3, 0.5, 0.8, 1.0], "min_samples_leaf": [1, 3, 5, 10]},
     "gradient_boosting": {
-        "learning_rate": [0.03, 0.1], "max_iter": [200, 500], "max_leaf_nodes": [8, 16, 31],
+        "learning_rate": [0.01, 0.03, 0.1], "max_iter": [100, 200, 500], "max_leaf_nodes": [8, 16, 31],
         "min_samples_leaf": [10, 20], "l2_regularization": [0.0, 1.0],
     },
 }
@@ -86,7 +115,7 @@ def regression_metrics(actual, predicted) -> dict:
 
 
 def bootstrap_rmse_difference(actual, predicted, reference_predicted, groups,
-                              repetitions: int = 2000) -> tuple[float, float]:
+                              repetitions: int = BOOTSTRAP_REPETITIONS) -> tuple[float, float]:
     """95% bootstrap interval of RMSE(model) - RMSE(reference) on the same rows.
 
     Regions (not single rows) are resampled with replacement, because the two test
@@ -108,15 +137,69 @@ def bootstrap_rmse_difference(actual, predicted, reference_predicted, groups,
     return float(low), float(high)
 
 
+def error_direction_row(label: str, actual: np.ndarray, predicted: np.ndarray, high_need_threshold: float) -> dict:
+    """Both error directions of one model on a test set, as a table row.
+
+    residual = actual - predicted, so a positive residual is an UNDER-prediction: the
+    region is worse off than predicted and could miss funding.
+
+    'High need' means an actual rate of at least high_need_threshold. Two ways of flagging
+    regions are reported, because they answer different questions:
+      - predicted rate at or above the same threshold: what a fixed eligibility line would
+        do; a model that predicts too low on average flags fewer regions;
+      - the same number of regions as there are high-need ones, taken from the top of the
+        predictions: how well the model ranks regions, whatever its average level.
+    """
+    actual, predicted = np.asarray(actual, dtype=float), np.asarray(predicted, dtype=float)
+    residual = actual - predicted
+    under, over = residual[residual > 0], residual[residual < 0]
+    is_high_need, flagged = actual >= high_need_threshold, predicted >= high_need_threshold
+    highest_predictions = np.argsort(-predicted, kind="stable")[:int(is_high_need.sum())]
+    return {
+        "model": label, "n": len(residual), "mean_error_bias": residual.mean(),
+        "under_predicted_n": len(under), "under_predicted_pct": 100 * len(under) / len(residual),
+        "mean_under_prediction": under.mean() if len(under) else 0.0,
+        "under_by_more_than_3_points": int((residual > LARGE_ERROR_THRESHOLD).sum()),
+        "largest_under_prediction": residual.max(),
+        "over_predicted_n": len(over), "over_predicted_pct": 100 * len(over) / len(residual),
+        "mean_over_prediction": -over.mean() if len(over) else 0.0,
+        "over_by_more_than_3_points": int((residual < -LARGE_ERROR_THRESHOLD).sum()),
+        "largest_over_prediction": -residual.min(),
+        "rmse_high_need_regions": float(np.sqrt(np.mean(residual[is_high_need] ** 2))),
+        "rmse_other_regions": float(np.sqrt(np.mean(residual[~is_high_need] ** 2))),
+        "high_need_region_years": int(is_high_need.sum()),
+        "high_need_correctly_flagged": int((is_high_need & flagged).sum()),
+        "high_need_missed": int((is_high_need & ~flagged).sum()),
+        "false_alarms": int((~is_high_need & flagged).sum()),
+        "high_need_among_top_predictions": int(is_high_need[highest_predictions].sum()),
+    }
+
+
+def rank_by_importance(importance_table: pd.DataFrame) -> pd.DataFrame:
+    """Sort a permutation-importance table from the most to the least important feature and add the rank.
+
+    Importances are compared after rounding to six decimals and equal ones are ordered by
+    feature name. Two features that do not matter at all (a flag that is constant in the test
+    years, for example) would otherwise swap places from run to run on differences of 1e-16.
+    """
+    ordered = (importance_table.assign(sort_key=importance_table["rmse_increase"].round(6))
+               .sort_values(["sort_key", "feature"], ascending=[False, True])
+               .drop(columns="sort_key").reset_index(drop=True))
+    ordered["rank"] = ordered.index + 1
+    return ordered
+
+
 # --------------------------------------------------------------------------- #
 # Pipelines
 # --------------------------------------------------------------------------- #
 def build_pipeline(model_key: str, numeric_features: list[str], categorical_features: list[str],
-                   parameters: dict | None = None) -> Pipeline:
+                   parameters: dict | None = None, for_tuning: bool = False) -> Pipeline:
     """Return an unfitted pipeline (preprocessing + estimator) for one model family.
 
     numeric_features      lag-1 predictors, year, COVID flag, ...
     categorical_features  'country' and, in Stage 2, the AI granularity flag
+    for_tuning            True inside a grid search: a random forest then has
+                          FOREST_TREES_TUNING trees instead of FOREST_TREES
     """
     parameters = dict(parameters or {})
 
@@ -146,7 +229,8 @@ def build_pipeline(model_key: str, numeric_features: list[str], categorical_feat
     if model_key == "decision_tree":
         estimator = DecisionTreeRegressor(random_state=RANDOM_SEED, **parameters)
     elif model_key == "random_forest":
-        estimator = RandomForestRegressor(n_estimators=500, random_state=RANDOM_SEED, n_jobs=-1, **parameters)
+        estimator = RandomForestRegressor(n_estimators=FOREST_TREES_TUNING if for_tuning else FOREST_TREES,
+                                          random_state=RANDOM_SEED, n_jobs=-1, **parameters)
     elif is_boosting:
         categorical_positions = list(range(len(numeric_features), len(numeric_features) + len(categorical_features)))
         estimator = HistGradientBoostingRegressor(
@@ -196,7 +280,7 @@ def tune_on_validation(model_key: str, parameter_grid: dict, numeric_features: l
     candidates = list(ParameterGrid(parameter_grid))
     grid_rows = []
     for parameters in candidates:
-        pipeline = build_pipeline(model_key, numeric_features, categorical_features, parameters)
+        pipeline = build_pipeline(model_key, numeric_features, categorical_features, parameters, for_tuning=True)
         pipeline.fit(training_rows[feature_columns], training_rows[target_column])
         predicted = pipeline.predict(validation_rows[feature_columns])
         grid_rows.append({**parameters, "validation_rmse": regression_metrics(validation_rows[target_column], predicted)["rmse"]})
@@ -212,14 +296,15 @@ def tune_with_group_kfold(model_key: str, parameter_grid: dict, numeric_features
                           target_column: str, n_splits: int = 5) -> tuple[dict, pd.DataFrame]:
     """Choose parameters by GroupKFold (groups = region) inside the training rows.
 
-    Used in Stage 2, which has no separate validation year. The score of a grid point
-    is the RMSE of the pooled out-of-fold predictions.
+    Used for every model in Stage 2, which has no separate validation year, and for the
+    LASSO penalty in Stage 1. The score of a grid point is the RMSE of the pooled
+    out-of-fold predictions.
     """
     candidates = list(ParameterGrid(parameter_grid))
     grid_rows = []
     for parameters in candidates:
         scores = group_kfold_metrics(model_key, parameters, numeric_features, categorical_features,
-                                     training_rows, target_column, n_splits)
+                                     training_rows, target_column, n_splits, for_tuning=True)
         grid_rows.append({**parameters, "cv_rmse": scores["rmse"]})
     grid_table = pd.DataFrame(grid_rows)
     return candidates[int(grid_table["cv_rmse"].idxmin())], grid_table
@@ -227,7 +312,7 @@ def tune_with_group_kfold(model_key: str, parameter_grid: dict, numeric_features
 
 def group_kfold_predictions(model_key: str, parameters: dict, numeric_features: list[str],
                             categorical_features: list[str], rows: pd.DataFrame, target_column: str,
-                            n_splits: int = 5) -> tuple[np.ndarray, np.ndarray]:
+                            n_splits: int = 5, for_tuning: bool = False) -> tuple[np.ndarray, np.ndarray]:
     """Out-of-fold predictions with GroupKFold by region: every region is predicted by a
     model that never saw it. Returns (predictions, fold number of each row)."""
     feature_columns = numeric_features + categorical_features
@@ -235,7 +320,7 @@ def group_kfold_predictions(model_key: str, parameters: dict, numeric_features: 
     fold_of_row = np.zeros(len(rows), dtype=int)
     splitter = GroupKFold(n_splits=n_splits)
     for fold, (train_index, test_index) in enumerate(splitter.split(rows, groups=rows["geo"])):
-        pipeline = build_pipeline(model_key, numeric_features, categorical_features, parameters)
+        pipeline = build_pipeline(model_key, numeric_features, categorical_features, parameters, for_tuning)
         pipeline.fit(rows.iloc[train_index][feature_columns], rows.iloc[train_index][target_column])
         predictions[test_index] = pipeline.predict(rows.iloc[test_index][feature_columns])
         fold_of_row[test_index] = fold
@@ -244,10 +329,10 @@ def group_kfold_predictions(model_key: str, parameters: dict, numeric_features: 
 
 def group_kfold_metrics(model_key: str, parameters: dict, numeric_features: list[str],
                         categorical_features: list[str], rows: pd.DataFrame, target_column: str,
-                        n_splits: int = 5) -> dict:
+                        n_splits: int = 5, for_tuning: bool = False) -> dict:
     """Pooled out-of-fold metrics of GroupKFold by region, plus the spread of fold RMSEs."""
     predictions, fold_of_row = group_kfold_predictions(
-        model_key, parameters, numeric_features, categorical_features, rows, target_column, n_splits)
+        model_key, parameters, numeric_features, categorical_features, rows, target_column, n_splits, for_tuning)
     return _fold_metrics(rows[target_column].to_numpy(), predictions, fold_of_row)
 
 

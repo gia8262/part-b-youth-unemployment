@@ -11,6 +11,10 @@ Design
     Temporal split  train = target years 2016-2022, validation = 2023 (hyperparameters),
                     test = 2024-2025. The test years are never used for tuning. After
                     tuning, each model is refitted on 2016-2023 and evaluated on the test.
+    Tuning          tree, forest and boosting: grid search scored on the 2023 validation year.
+                    LASSO: the penalty alpha is chosen by 5-fold cross-validation grouped by
+                    region on the training years; the alpha that would minimise the 2023
+                    validation error is reported next to it, because the two differ.
     GroupKFold      5 folds by region on the training years: every region is predicted by
                     a model that never saw it (generalisation to new regions).
     Baselines       B1 persistence (value of t-1), B2 country mean of the training years.
@@ -24,16 +28,16 @@ Design
 
 Writes (outputs/tables/, CSV and Markdown unless stated)
     tab_17_stage1_model_comparison        baselines and 5 models x 2 specifications
-    tab_18_stage1_hyperparameters         tuned values and validation RMSE
-    tab_19_stage1_ols_coefficients        OLS with heteroscedasticity-robust (HC3) errors
+    tab_18_stage1_hyperparameters         tuned values, how they were chosen, validation RMSE
+    tab_19_stage1_ols_coefficients        OLS with standard errors clustered by region
     tab_20_stage1_ols_vif                 variance inflation factors
-    tab_21_stage1_lasso_coefficients      coefficients that survive the LASSO penalty
+    tab_21_stage1_lasso_coefficients      coefficients that survive the LASSO penalty, for both alphas
     tab_22_stage1_permutation_importance  on the test set, preferred model of each specification
     tab_23_stage1_error_direction         under- vs over-prediction, preferred model vs persistence
     tab_24_stage1_residuals_by_country    test residuals by country
     tab_25_stage1_residuals_by_gdp_tercile
     tab_26_stage1_ten_largest_errors      with region names and possible reasons
-    tab_27_stage1_robustness              robustness checks (appendix)
+    tab_27_stage1_robustness              robustness checks (appendix), each with a bootstrap interval
     tab_28_stage1_test_predictions        test-set predictions of every model (input of the residual map)
     stage1_summary.json                   preferred models and headline numbers
 
@@ -42,7 +46,7 @@ Writes (outputs/figures/)
     fig_09_stage1_permutation_importance, fig_10_stage1_partial_dependence,
     fig_11_stage1_predicted_vs_actual, and their captions in captions.md
 
-Run from the repository root:  python src/04_models_stage1.py   (about 5 minutes)
+Run from the repository root:  python src/04_models_stage1.py   (several minutes, see README)
 """
 
 from __future__ import annotations
@@ -60,19 +64,29 @@ from statsmodels.stats.diagnostic import het_breuschpagan
 from statsmodels.stats.outliers_influence import variance_inflation_factor
 
 from modelling import (
+    FOREST_TREES,
+    HIGH_NEED_QUANTILE,
+    LARGE_ERROR_THRESHOLD,
     MODEL_KEYS,
     MODEL_LABELS,
+    PERMUTATION_REPEATS,
+    SMALL_POPULATION_THRESHOLD,
     STAGE1_PARAMETER_GRIDS,
+    STAGE1_SPECIFICATIONS,
+    TIE_TOLERANCE,
     baseline_group_kfold_metrics,
     bootstrap_rmse_difference,
     build_pipeline,
     country_mean_prediction,
+    error_direction_row,
     group_kfold_metrics,
     persistence_prediction,
+    rank_by_importance,
     regression_metrics,
     select_preferred_model,
     transformed_feature_names,
     tune_on_validation,
+    tune_with_group_kfold,
 )
 from utils import (
     COLOR_BLUE,
@@ -80,17 +94,23 @@ from utils import (
     COLOR_TEXT,
     COLOR_TEXT_MUTED,
     COVID_TARGET_YEARS,
+    DIGITAL_FEATURES,
     FEATURE_GROUP,
     LAGGED_TARGET_COLUMN,
     PROCESSED_DATA_DIR,
     RANDOM_SEED,
     ROBUSTNESS_LAGGED_TARGET_COLUMN,
     ROBUSTNESS_TARGET_COLUMN,
+    STAGE1_TEST_YEARS,
+    STAGE1_TRAIN_YEARS,
+    STAGE1_VALIDATION_YEAR,
     STRUCTURAL_FEATURES,
     TABLES_DIR,
     TARGET_COLUMN,
     apply_plot_style,
     feature_label,
+    in_sentence,
+    join_names,
     print_section,
     save_figure,
     save_table,
@@ -103,19 +123,20 @@ import matplotlib.pyplot as plt  # noqa: E402  (imported after the backend is se
 # --------------------------------------------------------------------------- #
 # Design constants
 # --------------------------------------------------------------------------- #
-TRAIN_YEARS = list(range(2016, 2023))      # target years 2016-2022
-VALIDATION_YEAR = 2023
-TEST_YEARS = [2024, 2025]
+TRAIN_YEARS, VALIDATION_YEAR, TEST_YEARS = STAGE1_TRAIN_YEARS, STAGE1_VALIDATION_YEAR, STAGE1_TEST_YEARS
 CATEGORICAL_FEATURES = ["country"]
-SPECIFICATIONS = {
-    "structural": STRUCTURAL_FEATURES + ["year", "covid_flag"],
-    "autoregressive": STRUCTURAL_FEATURES + ["year", "covid_flag", LAGGED_TARGET_COLUMN],
-}
-# Two models whose test RMSE differ by less than this many percentage points count as
-# tied; the more interpretable one is then preferred.
-TIE_TOLERANCE = 0.05
-PERMUTATION_REPEATS = 30
-LARGE_ERROR_THRESHOLD = 3.0   # points; used when counting large under- and over-predictions
+SPECIFICATIONS = STAGE1_SPECIFICATIONS   # structural; autoregressive = structural + lagged target
+# How the hyperparameters of a model were chosen (column 'tuned_by' of tab_18 and tab_21).
+TUNED_ON_VALIDATION = f"{VALIDATION_YEAR} validation year"
+TUNED_BY_CROSS_VALIDATION = f"5-fold cross-validation by region, {TRAIN_YEARS[0]}-{TRAIN_YEARS[-1]}"
+# The average error of a model and a change in the yearly trend are called notable above this size (points).
+NOTABLE_DIFFERENCE_POINTS = 0.2
+VALIDATION_RMSE_COLUMN = f"validation_rmse_{VALIDATION_YEAR}"
+# Labels of the robustness checks that other code looks up by name.
+CHECK_MAIN_RUN = "main run"
+CHECK_TEST_RELIABLE = "main run, test rows without the low-reliability flag"
+CHECK_TEST_FLAGGED = "main run, test rows with the low-reliability flag"
+CHECK_DROP_FLAGGED = "drop low-reliability (u) rows from training and test"
 
 # Region attributes used to describe the largest errors (geographic facts, NUTS 2024 codes).
 CAPITAL_REGIONS = {
@@ -129,54 +150,73 @@ ISLAND_OR_OUTERMOST_REGIONS = {
 }
 
 
-def in_sentence(label: str) -> str:
-    """Lower-case the first letter of a label for use inside a sentence (acronyms stay)."""
-    return label if label.split()[0].isupper() else label[0].lower() + label[1:]
-
-
-def join_names(names: list[str]) -> str:
-    """'A, B and C' from a list of names."""
-    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
-
-
 # --------------------------------------------------------------------------- #
 # Fitting and evaluating the models
 # --------------------------------------------------------------------------- #
+def rmse_by_test_year(test_rows: pd.DataFrame, test_prediction: np.ndarray) -> dict:
+    """Test RMSE of each test year separately."""
+    return {year: regression_metrics(test_rows.loc[test_rows["year"] == year, TARGET_COLUMN],
+                                     test_prediction[(test_rows["year"] == year).to_numpy()])["rmse"]
+            for year in TEST_YEARS}
+
+
+def fit_final_model(model_key: str, parameters: dict, numeric_features: list[str], rows: dict) -> dict:
+    """Refit with fixed parameters on training + validation years and evaluate on the test years."""
+    feature_columns = numeric_features + CATEGORICAL_FEATURES
+    pipeline = build_pipeline(model_key, numeric_features, CATEGORICAL_FEATURES, parameters)
+    pipeline.fit(rows["train_validation"][feature_columns], rows["train_validation"][TARGET_COLUMN])
+    test_prediction = pipeline.predict(rows["test"][feature_columns])
+    return {"parameters": parameters, "pipeline": pipeline, "test_prediction": test_prediction,
+            "test": regression_metrics(rows["test"][TARGET_COLUMN], test_prediction),
+            "test_rmse_by_year": rmse_by_test_year(rows["test"], test_prediction)}
+
+
+def validation_rmse_of(model_key: str, parameters: dict, numeric_features: list[str], rows: dict) -> float:
+    """RMSE on the validation year of the model fitted on the training years."""
+    feature_columns = numeric_features + CATEGORICAL_FEATURES
+    pipeline = build_pipeline(model_key, numeric_features, CATEGORICAL_FEATURES, parameters)
+    pipeline.fit(rows["train"][feature_columns], rows["train"][TARGET_COLUMN])
+    return regression_metrics(rows["validation"][TARGET_COLUMN], pipeline.predict(rows["validation"][feature_columns]))["rmse"]
+
+
 def fit_and_evaluate(rows: dict, specification: str, numeric_features: list[str]) -> dict:
     """Tune, cross-validate, refit and test the five models of one specification.
 
     'rows' holds the row subsets 'train', 'validation', 'train_validation' and 'test'.
-    Returns a dict per model: tuned parameters, grid size, validation / GroupKFold /
-    test metrics, test predictions and the fitted final pipeline.
+    Returns a dict per model: tuned parameters, how they were chosen, validation /
+    GroupKFold / test metrics, test predictions and the fitted final pipeline. The LASSO
+    entry also holds, under 'alternative', the model with the alpha chosen on the
+    validation year.
     """
-    feature_columns = numeric_features + CATEGORICAL_FEATURES
     results = {}
     for model_key in MODEL_KEYS:
+        grid = STAGE1_PARAMETER_GRIDS[model_key]
         parameters, grid_table = tune_on_validation(
-            model_key, STAGE1_PARAMETER_GRIDS[model_key], numeric_features, CATEGORICAL_FEATURES,
-            rows["train"], rows["validation"], TARGET_COLUMN)
-        cross_validation = group_kfold_metrics(
-            model_key, parameters, numeric_features, CATEGORICAL_FEATURES, rows["train"], TARGET_COLUMN)
-
-        # Final model: tuned parameters, refitted on training + validation years.
-        final_pipeline = build_pipeline(model_key, numeric_features, CATEGORICAL_FEATURES, parameters)
-        final_pipeline.fit(rows["train_validation"][feature_columns], rows["train_validation"][TARGET_COLUMN])
-        test_prediction = final_pipeline.predict(rows["test"][feature_columns])
-        test_metrics = regression_metrics(rows["test"][TARGET_COLUMN], test_prediction)
-        test_by_year = {
-            year: regression_metrics(rows["test"].loc[rows["test"]["year"] == year, TARGET_COLUMN],
-                                     test_prediction[(rows["test"]["year"] == year).to_numpy()])["rmse"]
-            for year in TEST_YEARS
-        }
+            model_key, grid, numeric_features, CATEGORICAL_FEATURES, rows["train"], rows["validation"], TARGET_COLUMN)
+        tuned_by, alternative = TUNED_ON_VALIDATION, None
+        if model_key == "lasso":
+            # The penalty of the LASSO is chosen by cross-validation. One validation year is a
+            # small and noisy basis for a penalty that decides which coefficients survive, so
+            # the alpha it would give is kept only for comparison.
+            alternative = {"tuned_by": TUNED_ON_VALIDATION,
+                           "validation_rmse": float(grid_table["validation_rmse"].min()),
+                           **fit_final_model(model_key, parameters, numeric_features, rows)}
+            parameters, _ = tune_with_group_kfold(
+                model_key, grid, numeric_features, CATEGORICAL_FEATURES, rows["train"], TARGET_COLUMN)
+            tuned_by = TUNED_BY_CROSS_VALIDATION
         results[model_key] = {
-            "parameters": parameters, "grid_points": len(grid_table),
-            "validation_rmse": float(grid_table["validation_rmse"].min()),
-            "group_kfold": cross_validation, "test": test_metrics, "test_rmse_by_year": test_by_year,
-            "test_prediction": test_prediction, "pipeline": final_pipeline,
+            "grid_points": len(grid_table), "tuned_by": tuned_by,
+            "validation_rmse": validation_rmse_of(model_key, parameters, numeric_features, rows),
+            "group_kfold": group_kfold_metrics(
+                model_key, parameters, numeric_features, CATEGORICAL_FEATURES, rows["train"], TARGET_COLUMN),
+            **fit_final_model(model_key, parameters, numeric_features, rows),
         }
-        print(f"  {specification:14s} {MODEL_LABELS[model_key]:24s} validation RMSE {results[model_key]['validation_rmse']:.3f} | "
-              f"GroupKFold RMSE {cross_validation['rmse']:.3f} | test RMSE {test_metrics['rmse']:.3f}  "
-              f"MAE {test_metrics['mae']:.3f}  R2 {test_metrics['r2']:.3f} | {parameters}")
+        if alternative is not None:
+            results[model_key]["alternative"] = alternative
+        entry = results[model_key]
+        print(f"  {specification:14s} {MODEL_LABELS[model_key]:24s} validation RMSE {entry['validation_rmse']:.3f} | "
+              f"GroupKFold RMSE {entry['group_kfold']['rmse']:.3f} | test RMSE {entry['test']['rmse']:.3f}  "
+              f"MAE {entry['test']['mae']:.3f}  R2 {entry['test']['r2']:.3f} | {parameters}")
     return results
 
 
@@ -197,10 +237,7 @@ def evaluate_baselines(rows: dict) -> dict:
             "validation_rmse": regression_metrics(validation[TARGET_COLUMN], prediction["validation"])["rmse"],
             "group_kfold": cross_validation[key],
             "test": regression_metrics(test[TARGET_COLUMN], prediction["test"]),
-            "test_rmse_by_year": {
-                year: regression_metrics(test.loc[test["year"] == year, TARGET_COLUMN],
-                                         prediction["test"][(test["year"] == year).to_numpy()])["rmse"]
-                for year in TEST_YEARS},
+            "test_rmse_by_year": rmse_by_test_year(test, prediction["test"]),
             "test_prediction": prediction["test"],
         }
         print(f"  {MODEL_LABELS[key]:40s} validation RMSE {baselines[key]['validation_rmse']:.3f} | "
@@ -222,9 +259,9 @@ def comparison_table(baselines: dict, results: dict, test_rows: pd.DataFrame) ->
             "rmse_minus_persistence": entry["test"]["rmse"] - baselines["persistence"]["test"]["rmse"],
             "rmse_minus_persistence_ci95_low": interval_low, "rmse_minus_persistence_ci95_high": interval_high,
             "specification": specification, "model": MODEL_LABELS[key],
-            "validation_rmse_2023": entry["validation_rmse"],
+            VALIDATION_RMSE_COLUMN: entry["validation_rmse"],
             "test_rmse": entry["test"]["rmse"], "test_mae": entry["test"]["mae"], "test_r2": entry["test"]["r2"],
-            "test_rmse_2024": entry["test_rmse_by_year"][2024], "test_rmse_2025": entry["test_rmse_by_year"][2025],
+            **{f"test_rmse_{year}": entry["test_rmse_by_year"][year] for year in TEST_YEARS},
             "group_kfold_rmse": entry["group_kfold"]["rmse"], "group_kfold_rmse_fold_sd": entry["group_kfold"]["rmse_fold_sd"],
             "group_kfold_mae": entry["group_kfold"]["mae"], "group_kfold_r2": entry["group_kfold"]["r2"],
         }
@@ -236,7 +273,7 @@ def comparison_table(baselines: dict, results: dict, test_rows: pd.DataFrame) ->
     table["test_rmse_vs_persistence_pct"] = 100 * (table["test_rmse"] / persistence_rmse - 1)
     table["reliably_better_than_persistence"] = np.where(table["rmse_minus_persistence_ci95_high"] < 0, "yes", "no")
     # Put the identifying columns and the headline metrics first.
-    leading = ["specification", "model", "validation_rmse_2023", "test_rmse", "test_mae", "test_r2"]
+    leading = ["specification", "model", VALIDATION_RMSE_COLUMN, "test_rmse", "test_mae", "test_r2"]
     return table[leading + [column for column in table.columns if column not in leading]]
 
 
@@ -254,8 +291,10 @@ def ols_design_matrix(rows: pd.DataFrame, numeric_features: list[str], countries
 def interpret_ols(rows: dict, results: dict) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     """statsmodels OLS on the final-fit rows (2016-2023) for both specifications.
 
-    Returns the coefficient table (robust HC3 errors), the VIF table and, for the
-    structural specification, the fitted values / residuals and test statistics.
+    Returns the coefficient table, the VIF table and, per specification, the fitted
+    values, residuals and test statistics. Standard errors are clustered by region: they
+    are robust to heteroscedasticity and to the correlation between the years of one
+    region, which appears up to eight times in the fitting sample.
     """
     fit_rows = rows["train_validation"]
     countries = sorted(fit_rows["country"].unique())
@@ -264,7 +303,7 @@ def interpret_ols(rows: dict, results: dict) -> tuple[pd.DataFrame, pd.DataFrame
         design = ols_design_matrix(fit_rows, numeric_features, countries)
         target = fit_rows[TARGET_COLUMN]
         plain_fit = sm.OLS(target, design).fit()
-        robust_fit = plain_fit.get_robustcov_results(cov_type="HC3")
+        robust_fit = plain_fit.get_robustcov_results(cov_type="cluster", groups=pd.factorize(fit_rows["geo"])[0])
 
         # The statsmodels fit is the same model as the scikit-learn OLS pipeline: check it.
         test_design = ols_design_matrix(rows["test"], numeric_features, countries)
@@ -274,7 +313,7 @@ def interpret_ols(rows: dict, results: dict) -> tuple[pd.DataFrame, pd.DataFrame
         confidence = robust_fit.conf_int()
         table = pd.DataFrame({
             "specification": specification, "term": design.columns,
-            "coefficient": robust_fit.params, "robust_se": robust_fit.bse, "t": robust_fit.tvalues,
+            "coefficient": robust_fit.params, "clustered_se": robust_fit.bse, "t": robust_fit.tvalues,
             "p_value": robust_fit.pvalues, "ci_low": confidence[:, 0], "ci_high": confidence[:, 1],
         })
         table = table[~table["term"].str.startswith("country_")].copy()
@@ -286,6 +325,7 @@ def interpret_ols(rows: dict, results: dict) -> tuple[pd.DataFrame, pd.DataFrame
         table["r2"] = plain_fit.rsquared
         table["adj_r2"] = plain_fit.rsquared_adj
         table["breusch_pagan_p"] = breusch_pagan_p
+        table["regions_clustered"] = fit_rows["geo"].nunique()
         coefficient_parts.append(table)
 
         # VIF of each numeric feature: (a) among the numeric features, (b) in the full
@@ -311,48 +351,45 @@ def interpret_ols(rows: dict, results: dict) -> tuple[pd.DataFrame, pd.DataFrame
 
 
 def lasso_coefficients(results: dict) -> pd.DataFrame:
-    """Coefficients of the tuned LASSO (features standardised, so sizes are comparable)."""
+    """Coefficients of the LASSO (features standardised, so sizes are comparable).
+
+    Two fits per specification: the model of the comparison table (alpha by cross-validation)
+    and, for comparison, the one with the alpha chosen on the validation year.
+    """
     parts = []
     for specification, models in results.items():
-        pipeline = models["lasso"]["pipeline"]
-        names = transformed_feature_names(pipeline)
-        coefficients = pipeline.named_steps["model"].coef_
-        table = pd.DataFrame({"specification": specification, "term": names, "standardised_coefficient": coefficients})
-        table["label"] = table["term"].map(feature_label)
-        table["survives"] = np.where(table["standardised_coefficient"] != 0, "yes", "no")
-        table["alpha"] = models["lasso"]["parameters"]["alpha"]
-        parts.append(table)
+        for entry in (models["lasso"], models["lasso"]["alternative"]):
+            pipeline = entry["pipeline"]
+            table = pd.DataFrame({
+                "specification": specification, "tuned_by": entry["tuned_by"], "alpha": entry["parameters"]["alpha"],
+                "term": transformed_feature_names(pipeline),
+                "standardised_coefficient": pipeline.named_steps["model"].coef_,
+            })
+            table["label"] = table["term"].map(feature_label)
+            table["survives"] = np.where(table["standardised_coefficient"] != 0, "yes", "no")
+            table["test_rmse"] = entry["test"]["rmse"]
+            parts.append(table)
     return pd.concat(parts, ignore_index=True)
+
+
+def lasso_tuning_summary(lasso_table: pd.DataFrame) -> dict:
+    """Per specification and tuning method: alpha, surviving features and test RMSE."""
+    is_country = lasso_table["term"].str.startswith("country_")
+    summary = {}
+    for (specification, tuned_by), part in lasso_table[~is_country].groupby(["specification", "tuned_by"], sort=False):
+        survivors = part[part["survives"] == "yes"]
+        summary.setdefault(specification, {})["main" if tuned_by == TUNED_BY_CROSS_VALIDATION else "alternative"] = {
+            "tuned_by": tuned_by, "alpha": float(part["alpha"].iloc[0]), "test_rmse": float(part["test_rmse"].iloc[0]),
+            "numeric_features": len(part), "numeric_survivors": len(survivors),
+            "digital_features": int(part["term"].isin(DIGITAL_FEATURES).sum()),
+            "digital_survivors": int(survivors["term"].isin(DIGITAL_FEATURES).sum()),
+        }
+    return summary
 
 
 # --------------------------------------------------------------------------- #
 # Error analysis
 # --------------------------------------------------------------------------- #
-def error_direction_row(label: str, actual: np.ndarray, predicted: np.ndarray, high_need_threshold: float) -> dict:
-    """Both error directions. residual = actual - predicted, so a positive residual is an
-    UNDER-prediction (the region is worse off than predicted and could miss funding)."""
-    residual = actual - predicted
-    under, over = residual[residual > 0], residual[residual < 0]
-    is_high_need, flagged = actual >= high_need_threshold, predicted >= high_need_threshold
-    return {
-        "model": label, "n": len(residual), "mean_error_bias": residual.mean(),
-        "under_predicted_n": len(under), "under_predicted_pct": 100 * len(under) / len(residual),
-        "mean_under_prediction": under.mean() if len(under) else 0.0,
-        "under_by_more_than_3_points": int((residual > LARGE_ERROR_THRESHOLD).sum()),
-        "largest_under_prediction": residual.max(),
-        "over_predicted_n": len(over), "over_predicted_pct": 100 * len(over) / len(residual),
-        "mean_over_prediction": -over.mean() if len(over) else 0.0,
-        "over_by_more_than_3_points": int((residual < -LARGE_ERROR_THRESHOLD).sum()),
-        "largest_over_prediction": -residual.min(),
-        "rmse_high_need_regions": float(np.sqrt(np.mean(residual[is_high_need] ** 2))),
-        "rmse_other_regions": float(np.sqrt(np.mean(residual[~is_high_need] ** 2))),
-        "high_need_region_years": int(is_high_need.sum()),
-        "high_need_correctly_flagged": int((is_high_need & flagged).sum()),
-        "high_need_missed": int((is_high_need & ~flagged).sum()),
-        "false_alarms": int((~is_high_need & flagged).sum()),
-    }
-
-
 def describe_largest_errors(test_rows: pd.DataFrame, panel: pd.DataFrame, how_many: int = 10) -> pd.DataFrame:
     """The largest absolute test errors with attributes that may explain them.
 
@@ -380,7 +417,7 @@ def describe_largest_errors(test_rows: pd.DataFrame, panel: pd.DataFrame, how_ma
             reasons.append("island or outermost region")
         if row.geo in CAPITAL_REGIONS:
             reasons.append("capital region")
-        if population < 500_000:
+        if population < SMALL_POPULATION_THRESHOLD:
             reasons.append(f"small population ({population / 1000:.0f} thousand)")
         if row.n_features_imputed > 0:
             reasons.append(f"{row.n_features_imputed} imputed feature(s)")
@@ -400,25 +437,33 @@ def describe_largest_errors(test_rows: pd.DataFrame, panel: pd.DataFrame, how_ma
 def robustness_checks(panel: pd.DataFrame, results: dict, preferred_by_specification: dict) -> pd.DataFrame:
     """One table: each check re-runs the preferred model of each specification with the
     hyperparameters of the main run (no re-tuning) on training years 2016-2023 and tests
-    on 2024-2025."""
+    on 2024-2025. Every row also gives the 95% bootstrap interval (regions resampled) of
+    the RMSE difference to persistence on the same test rows."""
     def run(variant: str, specification: str, model_key: str, rows: pd.DataFrame, numeric_features: list[str],
             target_column: str = TARGET_COLUMN, lagged_target_column: str = LAGGED_TARGET_COLUMN,
-            training_filter=None) -> dict:
+            training_filter=None, test_filter=None) -> dict:
         usable = rows.dropna(subset=[target_column, lagged_target_column])
         training = usable[usable["year"] < TEST_YEARS[0]]
         if training_filter is not None:
             training = training[training_filter(training)]
         test = usable[usable["year"].isin(TEST_YEARS)]
+        if test_filter is not None:
+            test = test[test_filter(test)]
         feature_columns = numeric_features + CATEGORICAL_FEATURES
         pipeline = build_pipeline(model_key, numeric_features, CATEGORICAL_FEATURES,
                                   results[specification][model_key]["parameters"])
         pipeline.fit(training[feature_columns], training[target_column])
-        metrics = regression_metrics(test[target_column], pipeline.predict(test[feature_columns]))
+        prediction = pipeline.predict(test[feature_columns])
+        metrics = regression_metrics(test[target_column], prediction)
         persistence = regression_metrics(test[target_column], test[lagged_target_column])
+        interval_low, interval_high = bootstrap_rmse_difference(
+            test[target_column], prediction, test[lagged_target_column], test["geo"])
         return {"check": variant, "specification": specification, "model": MODEL_LABELS[model_key],
                 "n_train": len(training), "n_test": len(test), "test_rmse": metrics["rmse"],
                 "test_mae": metrics["mae"], "test_r2": metrics["r2"],
-                "persistence_rmse_same_rows": persistence["rmse"]}
+                "persistence_rmse_same_rows": persistence["rmse"],
+                "rmse_minus_persistence": metrics["rmse"] - persistence["rmse"],
+                "rmse_minus_persistence_ci95_low": interval_low, "rmse_minus_persistence_ci95_high": interval_high}
 
     # Pre-imputation version of the panel: imputed cells set back to missing.
     panel_with_gaps = panel.copy()
@@ -429,19 +474,26 @@ def robustness_checks(panel: pd.DataFrame, results: dict, preferred_by_specifica
     check_rows = []
     for specification, numeric_features in SPECIFICATIONS.items():
         model_key = preferred_by_specification[specification]
-        check_rows.append(run("main run", specification, model_key, panel, numeric_features))
+        check_rows.append(run(CHECK_MAIN_RUN, specification, model_key, panel, numeric_features))
+        # (0) the model of the main run, evaluated separately on reliable and on flagged test values.
+        check_rows.append(run(CHECK_TEST_RELIABLE, specification, model_key, panel, numeric_features,
+                              test_filter=lambda rows: rows["target_low_reliability"] == 0))
+        check_rows.append(run(CHECK_TEST_FLAGGED, specification, model_key, panel, numeric_features,
+                              test_filter=lambda rows: rows["target_low_reliability"] == 1))
 
         # (1) target 15-24 instead of 15-29; the autoregressive lag is then the 15-24 lag.
         features_15_24 = [ROBUSTNESS_LAGGED_TARGET_COLUMN if f == LAGGED_TARGET_COLUMN else f for f in numeric_features]
         check_rows.append(run("target 15-24 instead of 15-29", specification, model_key, panel, features_15_24,
                               target_column=ROBUSTNESS_TARGET_COLUMN, lagged_target_column=ROBUSTNESS_LAGGED_TARGET_COLUMN))
         # (2) without low-reliability target values (training and test).
-        check_rows.append(run("drop low-reliability (u) rows", specification, model_key,
+        check_rows.append(run(CHECK_DROP_FLAGGED, specification, model_key,
                               panel[panel["target_low_reliability"] == 0], numeric_features))
         # (3) without the COVID target years in training.
         check_rows.append(run("drop COVID target years 2020-2021 from training", specification, model_key, panel,
                               numeric_features, training_filter=lambda rows: ~rows["year"].isin(COVID_TARGET_YEARS)))
         # (4) gradient boosting on imputed features vs on features with native missing values.
+        #     The second run uses no imputed value at all, so it is also free of the
+        #     look-ahead that interpolation between neighbouring years brings.
         check_rows.append(run("gradient boosting, imputed features", specification, "gradient_boosting", panel, numeric_features))
         check_rows.append(run("gradient boosting, native missing values (no imputation)", specification,
                               "gradient_boosting", panel_with_gaps, numeric_features))
@@ -451,9 +503,10 @@ def robustness_checks(panel: pd.DataFrame, results: dict, preferred_by_specifica
             check_rows.append(run("without lagged total unemployment rate 15-74", specification, model_key, panel,
                                   without_total_unemployment))
     table = pd.DataFrame(check_rows)
-    main_rmse = table[table["check"] == "main run"].set_index("specification")["test_rmse"]
+    main_rmse = table[table["check"] == CHECK_MAIN_RUN].set_index("specification")["test_rmse"]
     table["rmse_change_vs_main"] = table["test_rmse"] - table["specification"].map(main_rmse)
     table["rmse_vs_persistence_pct"] = 100 * (table["test_rmse"] / table["persistence_rmse_same_rows"] - 1)
+    table["reliably_better_than_persistence"] = np.where(table["rmse_minus_persistence_ci95_high"] < 0, "yes", "no")
     return table
 
 
@@ -549,7 +602,8 @@ def figure_ols_diagnostics(diagnostics: dict) -> None:
         {residuals[~upper_half].std():.2f} for the lower half, and the Breusch-Pagan test
         {'rejects' if heteroscedastic else 'does not reject'} constant variance (LM =
         {structural['breusch_pagan_statistic']:.1f}, p = {structural['breusch_pagan_p']:.2g}).
-        {'Standard errors in tab_19 are therefore heteroscedasticity-robust (HC3).' if heteroscedastic else 'Robust (HC3) standard errors are reported in tab_19 in any case.'}
+        {'The standard errors in tab_19 are therefore robust to it' if heteroscedastic else 'The standard errors in tab_19 are robust in any case'}
+        and clustered by region, because the years of one region are not independent observations.
         The residuals have skewness {stats.skew(residuals):.2f} and excess kurtosis {stats.kurtosis(residuals):.2f};
         the Q-Q plot shows how far the tails depart from the normal line. Predictions do not depend on normal
         residuals, but the p-values of individual coefficients should be read with this in mind.""",
@@ -704,14 +758,10 @@ def figure_predicted_vs_actual(test_rows: pd.DataFrame, preferred: dict, largest
 
 
 # --------------------------------------------------------------------------- #
-# Main
+# Steps of the analysis (called in this order by main)
 # --------------------------------------------------------------------------- #
-def main() -> None:
-    panel = pd.read_csv(PROCESSED_DATA_DIR / "panel_stage1.csv")
-    feature_check = panel[STRUCTURAL_FEATURES].isna().sum().sum()
-    assert feature_check == 0, "structural features must be complete after imputation"
-
-    print_section("SAMPLE AND SPLITS")
+def split_sample(panel: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+    """The modelling sample (rows with a lagged target) and its temporal split."""
     sample = panel.dropna(subset=[LAGGED_TARGET_COLUMN]).reset_index(drop=True)
     rows = {
         "train": sample[sample["year"].isin(TRAIN_YEARS)],
@@ -724,29 +774,21 @@ def main() -> None:
     for name, subset in rows.items():
         print(f"  {name:17s} target years {subset['year'].min()}-{subset['year'].max()}: {len(subset):5d} rows, "
               f"{subset['geo'].nunique()} regions, mean target {subset[TARGET_COLUMN].mean():.2f}%, sd {subset[TARGET_COLUMN].std():.2f}")
+    return sample, rows
 
-    print_section("BASELINES")
-    baselines = evaluate_baselines(rows)
 
-    print_section("FIVE MODELS x TWO SPECIFICATIONS (tuned on 2023, GroupKFold on 2016-2022, tested on 2024-2025)")
-    results = {specification: fit_and_evaluate(rows, specification, numeric_features)
-               for specification, numeric_features in SPECIFICATIONS.items()}
+def choose_preferred_models(results: dict, comparison: pd.DataFrame, baselines: dict) -> tuple[dict, dict, dict, list[str]]:
+    """Apply the selection rule: lowest test RMSE, interpretability as the tiebreaker.
 
-    comparison = comparison_table(baselines, results, rows["test"])
-    print_section("TABLE: MODEL COMPARISON")
-    with pd.option_context("display.width", 250):
-        print(comparison.round(3).to_string(index=False))
-    save_table(comparison, "tab_17_stage1_model_comparison")
+    First within each specification (select_preferred_model). If the preferred models of
+    the two specifications are still tied (RMSE within the tolerance), the more
+    interpretable one wins; if they are the same model family, the tie is broken by
+    evidence of robustness: first whether the gain over persistence is reliable (bootstrap
+    interval below zero), then the lower GroupKFold RMSE (generalisation to unseen regions).
 
-    hyperparameters = pd.DataFrame([
-        {"specification": specification, "model": MODEL_LABELS[key], "grid_points": models[key]["grid_points"],
-         "tuned_parameters": json.dumps(models[key]["parameters"]) if models[key]["parameters"] else "none (no hyperparameter)",
-         "validation_rmse_2023": models[key]["validation_rmse"]}
-        for specification, models in results.items() for key in MODEL_KEYS])
-    save_table(hyperparameters, "tab_18_stage1_hyperparameters")
-
-    # ---- Preferred models (lowest test RMSE, interpretability as tiebreaker) -----
-    print_section("PREFERRED MODEL")
+    Returns (preferred model per specification, tied models per specification, the overall
+    preferred model with the sentence that states why, the list of facts behind it).
+    """
     preferred_by_specification, tied_by_specification = {}, {}
     for specification, models in results.items():
         preferred_by_specification[specification], tied_by_specification[specification] = select_preferred_model(
@@ -754,18 +796,13 @@ def main() -> None:
         print(f"  {specification}: preferred = {MODEL_LABELS[preferred_by_specification[specification]]} "
               f"(test RMSE {models[preferred_by_specification[specification]]['test']['rmse']:.3f}); models within "
               f"{TIE_TOLERANCE} points of the best: {[MODEL_LABELS[key] for key in tied_by_specification[specification]]}")
-    # Overall preferred model. Selection rule: lowest test RMSE, interpretability as the
-    # tiebreaker. If the preferred models of the two specifications are still tied (same
-    # model family, RMSE within the tolerance), the tie is broken by evidence of robustness:
-    # first whether the gain over persistence is reliable (bootstrap interval below zero),
-    # then the lower GroupKFold RMSE (generalisation to unseen regions).
+
     rmse_of = {spec: results[spec][preferred_by_specification[spec]]["test"]["rmse"] for spec in SPECIFICATIONS}
     comparison_lookup = comparison.set_index(["specification", "model"])
     candidate_facts = {}
     for spec in SPECIFICATIONS:
         key = preferred_by_specification[spec]
         candidate_facts[spec] = {
-            "test_rmse": rmse_of[spec],
             "interpretability_rank": MODEL_KEYS.index(key),
             "reliably_better_than_persistence":
                 comparison_lookup.loc[(spec, MODEL_LABELS[key]), "reliably_better_than_persistence"] == "yes",
@@ -787,6 +824,7 @@ def main() -> None:
         "GroupKFold RMSE on unseen regions: "
         + ", ".join(f"{spec} {candidate_facts[spec]['group_kfold_rmse']:.3f}" for spec in SPECIFICATIONS),
     ]
+
     # One sentence that states why this model is preferred, built from the facts above.
     preferred_name = f"{in_sentence(MODEL_LABELS[preferred['model']])} in the {overall_specification} specification"
     if len(tied_specifications) == 1:
@@ -817,36 +855,34 @@ def main() -> None:
     for reason in selection_reasons:
         print(f"    - {reason}")
     print(f"  {selection_sentence}")
-    figure_model_comparison(comparison, baselines, preferred)
+    return preferred_by_specification, tied_by_specification, preferred, selection_reasons
 
-    # ---- Linear models: coefficients, VIF, diagnostics, LASSO survivors ----------
-    print_section("LINEAR MODELS: OLS COEFFICIENTS (HC3), VIF, LASSO")
+
+def report_linear_models(rows: dict, results: dict) -> dict:
+    """OLS coefficients, VIF and diagnostics; LASSO coefficients under both tuning methods."""
     ols_coefficients, vif_table, diagnostics = interpret_ols(rows, results)
     structural_coefficients = ols_coefficients[ols_coefficients["specification"] == "structural"]
-    print(structural_coefficients[["label", "coefficient", "robust_se", "p_value", "effect_of_1sd"]].round(3).to_string(index=False))
+    print(structural_coefficients[["label", "coefficient", "clustered_se", "p_value", "effect_of_1sd"]].round(3).to_string(index=False))
     save_table(ols_coefficients, "tab_19_stage1_ols_coefficients", float_format="%.4f")
     print("\n  VIF, structural specification:")
     print(vif_table[vif_table["specification"] == "structural"][["label", "vif_numeric_features", "vif_with_country_dummies"]]
-          .sort_values("vif_numeric_features", ascending=False).round(1).to_string(index=False))
+          .sort_values("vif_with_country_dummies", ascending=False).round(1).to_string(index=False))
     save_table(vif_table, "tab_20_stage1_ols_vif", float_format="%.2f")
     figure_ols_diagnostics(diagnostics)
 
     lasso_table = lasso_coefficients(results)
     save_table(lasso_table, "tab_21_stage1_lasso_coefficients", float_format="%.4f")
-    for specification in SPECIFICATIONS:
-        part = lasso_table[lasso_table["specification"] == specification]
-        survivors = part[(part["survives"] == "yes") & ~part["term"].str.startswith("country_")]
-        country_survivors = int(((part["survives"] == "yes") & part["term"].str.startswith("country_")).sum())
-        print(f"\n  LASSO {specification} (alpha = {part['alpha'].iloc[0]}): {len(survivors)} of "
-              f"{int((~part['term'].str.startswith('country_')).sum())} numeric features survive, plus "
-              f"{country_survivors} of {int(part['term'].str.startswith('country_').sum())} country dummies:")
-        print(survivors.reindex(survivors["standardised_coefficient"].abs().sort_values(ascending=False).index)
-              [["label", "standardised_coefficient"]].round(3).to_string(index=False))
+    lasso_summary = lasso_tuning_summary(lasso_table)
+    for specification, by_tuning in lasso_summary.items():
+        for entry in by_tuning.values():
+            print(f"  LASSO {specification}, alpha {entry['alpha']:.4g} ({entry['tuned_by']}): "
+                  f"{entry['numeric_survivors']} of {entry['numeric_features']} numeric features survive, "
+                  f"{entry['digital_survivors']} of {entry['digital_features']} digital ones; test RMSE {entry['test_rmse']:.3f}")
+    return lasso_summary
 
-    figure_decision_tree(results)
 
-    # ---- Permutation importance and partial dependence ---------------------------
-    print_section("PERMUTATION IMPORTANCE ON THE TEST SET")
+def permutation_importance_table(rows: dict, results: dict, preferred_by_specification: dict) -> pd.DataFrame:
+    """Permutation importance on the test set for the preferred model of each specification."""
     importance_parts = []
     for specification, numeric_features in SPECIFICATIONS.items():
         feature_columns = numeric_features + CATEGORICAL_FEATURES
@@ -860,22 +896,38 @@ def main() -> None:
             "group": [FEATURE_GROUP.get(feature, "autoregressive" if feature == LAGGED_TARGET_COLUMN else "context")
                       for feature in feature_columns],
             "rmse_increase": importance.importances_mean, "rmse_increase_sd": importance.importances_std,
-        }).sort_values("rmse_increase", ascending=False).reset_index(drop=True)
-        table["rank"] = table.index + 1
+        })
+        table = rank_by_importance(table)
         importance_parts.append(table)
         print(f"  {specification} ({MODEL_LABELS[model_key]}):")
         print(table.head(10)[["rank", "label", "group", "rmse_increase", "rmse_increase_sd"]].round(3).to_string(index=False))
     importance_table = pd.concat(importance_parts, ignore_index=True)
     save_table(importance_table, "tab_22_stage1_permutation_importance")
-    figure_permutation_importance(importance_table, preferred_by_specification)
-    figure_partial_dependence(rows, results, preferred_by_specification)
+    return importance_table
 
-    # ---- Error analysis of the preferred model -----------------------------------
-    print_section(f"ERROR ANALYSIS, PREFERRED MODEL ({MODEL_LABELS[preferred['model']]}, {preferred['specification']})")
+
+def residual_summary(test_rows: pd.DataFrame, group_column: str) -> pd.DataFrame:
+    """Size and direction of the test residuals within each group of 'group_column'."""
+    grouped = test_rows.groupby(group_column, observed=True)
+    return pd.DataFrame({
+        "region_years": grouped.size(),
+        "mean_actual": grouped[TARGET_COLUMN].mean(),
+        "mean_error_bias": grouped["residual"].mean(),
+        "mae": grouped["residual"].apply(lambda r: r.abs().mean()),
+        "rmse": grouped["residual"].apply(lambda r: np.sqrt((r ** 2).mean())),
+        "under_predicted_n": grouped["residual"].apply(lambda r: int((r > 0).sum())),
+        "over_predicted_n": grouped["residual"].apply(lambda r: int((r < 0).sum())),
+    }).reset_index()
+
+
+def analyse_errors(rows: dict, results: dict, baselines: dict, preferred: dict, preferred_by_specification: dict,
+                   panel: pd.DataFrame) -> dict:
+    """Error analysis of the preferred model on the test set: both error directions, residuals
+    by country and by GDP tercile, the ten largest errors and the predicted-vs-actual figure."""
     test_rows = rows["test"].copy()
     test_rows["predicted"] = results[preferred["specification"]][preferred["model"]]["test_prediction"]
     test_rows["residual"] = test_rows[TARGET_COLUMN] - test_rows["predicted"]   # > 0: under-prediction
-    high_need_threshold = float(test_rows[TARGET_COLUMN].quantile(0.75))
+    high_need_threshold = float(test_rows[TARGET_COLUMN].quantile(HIGH_NEED_QUANTILE))
 
     actual_test = test_rows[TARGET_COLUMN].to_numpy()
     preferred_label = f"{MODEL_LABELS[preferred['model']]} ({preferred['specification']})"
@@ -890,19 +942,7 @@ def main() -> None:
     print(error_direction.set_index("model").T.to_string(float_format=lambda value: f"{value:.2f}"))
     save_table(error_direction, "tab_23_stage1_error_direction")
 
-    def residual_summary(group_column: str) -> pd.DataFrame:
-        grouped = test_rows.groupby(group_column, observed=True)
-        return pd.DataFrame({
-            "region_years": grouped.size(),
-            "mean_actual": grouped[TARGET_COLUMN].mean(),
-            "mean_error_bias": grouped["residual"].mean(),
-            "mae": grouped["residual"].apply(lambda r: r.abs().mean()),
-            "rmse": grouped["residual"].apply(lambda r: np.sqrt((r ** 2).mean())),
-            "under_predicted_n": grouped["residual"].apply(lambda r: int((r > 0).sum())),
-            "over_predicted_n": grouped["residual"].apply(lambda r: int((r < 0).sum())),
-        }).reset_index()
-
-    residuals_by_country = residual_summary("country").sort_values("rmse", ascending=False)
+    residuals_by_country = residual_summary(test_rows, "country").sort_values("rmse", ascending=False)
     residuals_by_country.insert(1, "country_name", residuals_by_country["country"].map(
         test_rows.drop_duplicates("country").set_index("country")["country_name"]))
     print("\n  Residuals by country (sorted by RMSE):")
@@ -915,7 +955,7 @@ def main() -> None:
         gdp, [-np.inf, *tercile_edges, np.inf],
         labels=[f"low (up to {tercile_edges[0]:,.0f} PPS)", f"middle ({tercile_edges[0]:,.0f} to {tercile_edges[1]:,.0f} PPS)",
                 f"high (above {tercile_edges[1]:,.0f} PPS)"])
-    residuals_by_gdp = residual_summary("gdp_tercile")
+    residuals_by_gdp = residual_summary(test_rows, "gdp_tercile")
     print("\n  Residuals by tercile of GDP per inhabitant (t-1):")
     print(residuals_by_gdp.round(2).to_string(index=False))
     save_table(residuals_by_gdp, "tab_25_stage1_residuals_by_gdp_tercile")
@@ -927,19 +967,31 @@ def main() -> None:
     save_table(largest_errors, "tab_26_stage1_ten_largest_errors", float_format="%.2f")
     figure_predicted_vs_actual(test_rows, preferred, largest_errors)
 
-    main_row = error_direction[error_direction["model"] == preferred_label].iloc[0]
-    persistence_row = error_direction[error_direction["model"] == MODEL_LABELS["persistence"]].iloc[0]
-
     # Did the direction of travel change between the fitting years and the test years?
     fit_rows = rows["train_validation"]
     mean_change_fit_years = float((fit_rows[TARGET_COLUMN] - fit_rows[LAGGED_TARGET_COLUMN]).mean())
     mean_change_test_years = float((test_rows[TARGET_COLUMN] - test_rows[LAGGED_TARGET_COLUMN]).mean())
     print(f"\n  Mean year-on-year change of the target: {mean_change_fit_years:+.2f} points in the fitting years "
           f"{fit_rows['year'].min()}-{fit_rows['year'].max()}, {mean_change_test_years:+.2f} in the test years")
-    if main_row["mean_error_bias"] > 0.2 and mean_change_test_years - mean_change_fit_years > 0.2:
+    caption_predicted_vs_actual(
+        test_rows, error_direction, preferred_label, high_need_threshold, residuals_by_country, residuals_by_gdp,
+        largest_errors, mean_change_fit_years, mean_change_test_years)
+    return {"test_rows": test_rows, "error_direction": error_direction,
+            "mean_change_fit_years": mean_change_fit_years, "mean_change_test_years": mean_change_test_years}
+
+
+def caption_predicted_vs_actual(test_rows: pd.DataFrame, error_direction: pd.DataFrame, preferred_label: str,
+                                high_need_threshold: float, residuals_by_country: pd.DataFrame,
+                                residuals_by_gdp: pd.DataFrame, largest_errors: pd.DataFrame,
+                                mean_change_fit_years: float, mean_change_test_years: float) -> None:
+    """Caption of fig_11, written from the error-analysis tables."""
+    main_row = error_direction[error_direction["model"] == preferred_label].iloc[0]
+    persistence_row = error_direction[error_direction["model"] == MODEL_LABELS["persistence"]].iloc[0]
+    trend_change = mean_change_test_years - mean_change_fit_years
+    if main_row["mean_error_bias"] > NOTABLE_DIFFERENCE_POINTS and trend_change > NOTABLE_DIFFERENCE_POINTS:
         drift_sentence = ("The model was fitted on years in which the rate was falling and it carries that decline "
                           "into the test years, when the fall had stopped, which is why it predicts too low on average.")
-    elif main_row["mean_error_bias"] < -0.2 and mean_change_test_years - mean_change_fit_years < -0.2:
+    elif main_row["mean_error_bias"] < -NOTABLE_DIFFERENCE_POINTS and trend_change < -NOTABLE_DIFFERENCE_POINTS:
         drift_sentence = ("The model was fitted on years in which the rate was rising faster than in the test "
                           "years, which is why it predicts too high on average.")
     else:
@@ -956,6 +1008,7 @@ def main() -> None:
     for pattern, group_name in attribute_groups.items():
         attributes = attributes.str.replace(pattern, group_name, regex=True)
     reason_counts = attributes.value_counts()
+    high_need_n = int(main_row["high_need_region_years"])
     write_caption(
         "fig_11_stage1_predicted_vs_actual",
         "Predicted vs actual youth unemployment on the test years, preferred model",
@@ -972,19 +1025,24 @@ def main() -> None:
         (persistence: {int(persistence_row['under_by_more_than_3_points'])} and
         {int(persistence_row['over_by_more_than_3_points'])}). For the quarter of region-years with the highest
         actual rates (at least {high_need_threshold:.1f}%), the RMSE is {main_row['rmse_high_need_regions']:.2f}
-        points against {main_row['rmse_other_regions']:.2f} elsewhere, and the model places
-        {int(main_row['high_need_correctly_flagged'])} of these {int(main_row['high_need_region_years'])} above the
-        threshold, misses {int(main_row['high_need_missed'])} and raises {int(main_row['false_alarms'])} false
-        alarms (persistence: {int(persistence_row['high_need_correctly_flagged'])},
-        {int(persistence_row['high_need_missed'])} and {int(persistence_row['false_alarms'])}). By country the
-        error is largest in {worst_country['country_name']} (RMSE {worst_country['rmse']:.2f} on
+        points against {main_row['rmse_other_regions']:.2f} elsewhere. With a fixed line at {high_need_threshold:.1f}%
+        the model places {int(main_row['high_need_correctly_flagged'])} of these {high_need_n} above the line,
+        misses {int(main_row['high_need_missed'])} and raises {int(main_row['false_alarms'])} false alarms
+        (persistence: {int(persistence_row['high_need_correctly_flagged'])},
+        {int(persistence_row['high_need_missed'])} and {int(persistence_row['false_alarms'])}); a model that
+        predicts too low on average flags fewer regions at a fixed line. Ranking is a separate question: of the
+        {high_need_n} highest predictions, {int(main_row['high_need_among_top_predictions'])} are high-need
+        region-years for the model and {int(persistence_row['high_need_among_top_predictions'])} for persistence.
+        By country the error is largest in {worst_country['country_name']} (RMSE {worst_country['rmse']:.2f} on
         {int(worst_country['region_years'])} region-years); by income it is smallest in the
         {best_gdp['gdp_tercile'].split(' (')[0]} GDP tercile (RMSE {best_gdp['rmse']:.2f}). Among the ten largest
         errors (labelled: the five largest), the attributes found most often are
         {join_names([f"{reason} ({count})" for reason, count in reason_counts.head(3).items()])}; see tab_26.""",
     )
 
-    # Test predictions of every model, for the residual map (06) and for auditing.
+
+def save_test_predictions(rows: dict, results: dict, baselines: dict, test_rows: pd.DataFrame) -> None:
+    """Test predictions of every model, for the residual map (06) and for auditing."""
     predictions = rows["test"][["geo", "region_name", "country", "year", TARGET_COLUMN, "target_low_reliability"]].copy()
     predictions["baseline_persistence"] = baselines["persistence"]["test_prediction"]
     predictions["baseline_country_mean"] = baselines["country_mean"]["test_prediction"]
@@ -995,25 +1053,85 @@ def main() -> None:
     predictions["preferred_residual"] = test_rows["residual"].to_numpy()
     save_table(predictions, "tab_28_stage1_test_predictions")
 
-    # ---- Robustness checks --------------------------------------------------------
+
+def reliability_split(robustness: pd.DataFrame, specification: str) -> dict:
+    """RMSE difference to persistence of the main-run model on reliable and on flagged test values."""
+    part = robustness[robustness["specification"] == specification].set_index("check")
+    return {name: {"n_test": int(part.loc[check, "n_test"]),
+                   "rmse_minus_persistence": float(part.loc[check, "rmse_minus_persistence"]),
+                   "ci95_low": float(part.loc[check, "rmse_minus_persistence_ci95_low"]),
+                   "ci95_high": float(part.loc[check, "rmse_minus_persistence_ci95_high"])}
+            for name, check in (("all_test_rows", CHECK_MAIN_RUN), ("without_low_reliability_flag", CHECK_TEST_RELIABLE),
+                                ("with_low_reliability_flag", CHECK_TEST_FLAGGED))}
+
+
+# --------------------------------------------------------------------------- #
+# Main
+# --------------------------------------------------------------------------- #
+def main() -> None:
+    panel = pd.read_csv(PROCESSED_DATA_DIR / "panel_stage1.csv")
+    assert panel[STRUCTURAL_FEATURES].isna().sum().sum() == 0, "structural features must be complete after imputation"
+
+    print_section("SAMPLE AND SPLITS")
+    sample, rows = split_sample(panel)
+
+    print_section("BASELINES")
+    baselines = evaluate_baselines(rows)
+
+    print_section(f"FIVE MODELS x TWO SPECIFICATIONS (tuned without the test years, tested on {TEST_YEARS[0]}-{TEST_YEARS[-1]})")
+    results = {specification: fit_and_evaluate(rows, specification, numeric_features)
+               for specification, numeric_features in SPECIFICATIONS.items()}
+
+    comparison = comparison_table(baselines, results, rows["test"])
+    print_section("TABLE: MODEL COMPARISON")
+    with pd.option_context("display.width", 250):
+        print(comparison.round(3).to_string(index=False))
+    save_table(comparison, "tab_17_stage1_model_comparison")
+
+    hyperparameters = pd.DataFrame([
+        {"specification": specification, "model": MODEL_LABELS[key], "grid_points": models[key]["grid_points"],
+         "tuned_parameters": json.dumps(models[key]["parameters"]) if models[key]["parameters"] else "none (no hyperparameter)",
+         "tuned_by": models[key]["tuned_by"] if models[key]["parameters"] else "not applicable",
+         VALIDATION_RMSE_COLUMN: models[key]["validation_rmse"]}
+        for specification, models in results.items() for key in MODEL_KEYS])
+    save_table(hyperparameters, "tab_18_stage1_hyperparameters")
+
+    print_section("PREFERRED MODEL")
+    preferred_by_specification, tied_by_specification, preferred, selection_reasons = choose_preferred_models(
+        results, comparison, baselines)
+    figure_model_comparison(comparison, baselines, preferred)
+
+    print_section("LINEAR MODELS: OLS COEFFICIENTS (ERRORS CLUSTERED BY REGION), VIF, LASSO")
+    lasso_summary = report_linear_models(rows, results)
+    figure_decision_tree(results)
+
+    print_section("PERMUTATION IMPORTANCE ON THE TEST SET")
+    importance_table = permutation_importance_table(rows, results, preferred_by_specification)
+    figure_permutation_importance(importance_table, preferred_by_specification)
+    figure_partial_dependence(rows, results, preferred_by_specification)
+
+    print_section(f"ERROR ANALYSIS, PREFERRED MODEL ({MODEL_LABELS[preferred['model']]}, {preferred['specification']})")
+    errors = analyse_errors(rows, results, baselines, preferred, preferred_by_specification, panel)
+    save_test_predictions(rows, results, baselines, errors["test_rows"])
+
     print_section("ROBUSTNESS CHECKS (preferred model of each specification, hyperparameters of the main run)")
     robustness = robustness_checks(panel, results, preferred_by_specification)
     with pd.option_context("display.width", 250, "display.max_colwidth", 60):
         print(robustness.round(3).to_string(index=False))
     save_table(robustness, "tab_27_stage1_robustness")
 
-    # ---- Summary -------------------------------------------------------------------
     print_section("SUMMARY OF STAGE 1")
     persistence_rmse = baselines["persistence"]["test"]["rmse"]
+    preferred_entry = results[preferred["specification"]][preferred["model"]]
     summary = {
         "sample_rows": len(sample), "train_rows": len(rows["train"]), "validation_rows": len(rows["validation"]),
-        "test_rows": len(rows["test"]), "tie_tolerance_points": TIE_TOLERANCE,
+        "test_rows": len(rows["test"]), "tie_tolerance_points": TIE_TOLERANCE, "forest_trees": FOREST_TREES,
         "persistence_test_rmse": persistence_rmse,
         "country_mean_test_rmse": baselines["country_mean"]["test"]["rmse"],
         "preferred_overall": {"specification": preferred["specification"], "model": preferred["model"],
                               "model_label": MODEL_LABELS[preferred["model"]],
-                              "test": results[preferred["specification"]][preferred["model"]]["test"],
-                              "parameters": results[preferred["specification"]][preferred["model"]]["parameters"]},
+                              "test": preferred_entry["test"], "parameters": preferred_entry["parameters"],
+                              "reliability_split": reliability_split(robustness, preferred["specification"])},
         "preferred_by_specification": {
             specification: {
                 "model": key, "model_label": MODEL_LABELS[key], "tied_models": tied_by_specification[specification],
@@ -1025,11 +1143,12 @@ def main() -> None:
             } for specification, key in preferred_by_specification.items()},
         "tuned_parameters": {specification: {key: models[key]["parameters"] for key in MODEL_KEYS}
                              for specification, models in results.items()},
+        "lasso_tuning": lasso_summary,
         "preferred_overall_selection_reasons": selection_reasons,
         "preferred_overall_selection_sentence": preferred["selection_sentence"],
-        "mean_yearly_change_fit_years": mean_change_fit_years,
-        "mean_yearly_change_test_years": mean_change_test_years,
-        "error_direction": error_direction.set_index("model").to_dict(orient="index"),
+        "mean_yearly_change_fit_years": errors["mean_change_fit_years"],
+        "mean_yearly_change_test_years": errors["mean_change_test_years"],
+        "error_direction": errors["error_direction"].set_index("model").to_dict(orient="index"),
     }
     (TABLES_DIR / "stage1_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     for specification, entry in summary["preferred_by_specification"].items():
@@ -1042,7 +1161,8 @@ def main() -> None:
     for label, entry in summary["error_direction"].items():
         print(f"    {label}: mean error {entry['mean_error_bias']:+.2f}, under-predicted {entry['under_predicted_pct']:.0f}%, "
               f"under by >3 points {entry['under_by_more_than_3_points']}, over by >3 points {entry['over_by_more_than_3_points']}, "
-              f"high-need flagged {entry['high_need_correctly_flagged']}/{entry['high_need_region_years']}, "
+              f"high-need flagged {entry['high_need_correctly_flagged']}/{entry['high_need_region_years']} at the fixed line, "
+              f"{entry['high_need_among_top_predictions']}/{entry['high_need_region_years']} among the top predictions, "
               f"false alarms {entry['false_alarms']}")
     print("  saved outputs/tables/stage1_summary.json")
 

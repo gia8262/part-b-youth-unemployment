@@ -55,10 +55,23 @@ EU27_COUNTRY_NAMES = {
 # the first feature year (2015) to give linear interpolation a left-hand neighbour.
 FIRST_PULL_YEAR = 2014
 FIRST_FEATURE_YEAR = 2015
-STAGE1_TARGET_YEARS = list(range(2016, 2026))   # 2016 ... 2025
-STAGE2_TARGET_YEARS = [2024, 2025]
-FORECAST_TARGET_YEAR = 2026                     # predicted from 2025 features
+LATEST_TARGET_YEAR = 2025                       # latest year with published unemployment rates
+STAGE1_TARGET_YEARS = list(range(FIRST_FEATURE_YEAR + 1, LATEST_TARGET_YEAR + 1))   # 2016 ... 2025
+STAGE2_TARGET_YEARS = [LATEST_TARGET_YEAR - 1, LATEST_TARGET_YEAR]                  # 2024, 2025
+FORECAST_TARGET_YEAR = LATEST_TARGET_YEAR + 1   # 2026, predicted from 2025 features
 COVID_TARGET_YEARS = [2020, 2021]
+
+# Missing-value rules of the data preparation (02_build_panel.py).
+MISSING_SHARE_LIMIT_PCT = 30.0     # a feature missing for more than this share of region-years is flagged
+MAX_CARRY_FORWARD_YEARS = 2        # end-of-series rule (decision of 22 Nov 2026)
+MIN_REGIONS_FOR_MEDIAN = 3         # a country-year median needs at least this many observed regions
+
+# Temporal split of Stage 1: fit, tune, test. The test years are never used for tuning.
+STAGE1_TRAIN_YEARS = list(range(2016, 2023))    # target years 2016 ... 2022
+STAGE1_VALIDATION_YEAR = 2023
+STAGE1_TEST_YEARS = [2024, 2025]
+# Stage 2 has two target years only: fit on the first, test on the second.
+STAGE2_TRAIN_YEAR, STAGE2_TEST_YEAR = STAGE2_TARGET_YEARS
 
 
 # --------------------------------------------------------------------------- #
@@ -176,6 +189,9 @@ def read_raw_dataset_long(dataset_code: str) -> pd.DataFrame:
 # --------------------------------------------------------------------------- #
 # Output helpers
 # --------------------------------------------------------------------------- #
+FLOAT_NOISE = 1e-9   # differences below this come from the order of floating-point operations
+
+
 def print_section(title: str) -> None:
     """Print a visible section header in the console log."""
     print("\n" + "=" * 100)
@@ -184,8 +200,16 @@ def print_section(title: str) -> None:
 
 
 def save_table(table: pd.DataFrame, file_stem: str, index: bool = False, float_format: str = "%.3f") -> None:
-    """Save a table to outputs/tables/ as both CSV and Markdown (same file stem)."""
+    """Save a table to outputs/tables/ as both CSV and Markdown (same file stem).
+
+    A value that is zero up to floating-point noise is written as 0. Otherwise the same
+    result could appear as 0.000 in one run and as -0.000 in the next.
+    """
     TABLES_DIR.mkdir(parents=True, exist_ok=True)
+    table = table.copy()
+    float_columns = table.select_dtypes("float").columns
+    is_noise = table[float_columns].abs() < FLOAT_NOISE
+    table[float_columns] = table[float_columns].mask(is_noise, 0.0)
     table.to_csv(TABLES_DIR / f"{file_stem}.csv", index=index, float_format=float_format)
     markdown_text = table.to_markdown(index=index, floatfmt=float_format.replace("%", ""))
     (TABLES_DIR / f"{file_stem}.md").write_text(markdown_text + "\n", encoding="utf-8")
@@ -204,7 +228,9 @@ def save_table(table: pd.DataFrame, file_stem: str, index: bool = False, float_f
 # (1) Same region under a new code. The old code's values are relabelled for
 #     every variable, including the target. NL31/NL33 are "boundary shifts" in
 #     the 2021-2024 correspondence: one municipality (Vijfheerenlanden) moved
-#     from Zuid-Holland to Utrecht; NL35 covers 99% of the old NL31 area.
+#     from Zuid-Holland to Utrecht. The regions are treated as the same, so
+#     values published under the old codes refer to the slightly different old
+#     boundaries.
 NUTS_RECODES = {
     "NL31": "NL35",   # Utrecht (NUTS 2021 -> 2024, boundary shift)
     "NL33": "NL36",   # Zuid-Holland (NUTS 2021 -> 2024, boundary shift)
@@ -239,6 +265,16 @@ NUTS_PREDECESSORS = {
     "IE06": "IE02",   # Eastern and Midland: Dublin and Mid-East (about 80% of its population) came from IE02
     "PL91": "PL12",   # Warszawski stoleczny: split of Mazowieckie (NUTS 2016)
     "PL92": "PL12",   # Mazowiecki regionalny
+}
+
+# (3) NUTS 1 units that no longer exist. Poland regrouped its regions in NUTS 2016:
+#     the former PL1 (Lodzkie, Mazowieckie) and PL3 (Lubelskie, Podkarpackie,
+#     Swietokrzyskie, Podlaskie) became PL7, PL8 and PL9. Tables that publish
+#     Polish figures at NUTS 1 still use the old units for the years before the
+#     change, so the granularity fill also looks a region up under its former unit.
+FORMER_NUTS1_OF_REGION = {
+    "PL71": "PL1", "PL91": "PL1", "PL92": "PL1",
+    "PL72": "PL3", "PL81": "PL3", "PL82": "PL3", "PL84": "PL3",
 }
 
 # Codes for "region unknown / not regionalised" that some tables carry.
@@ -339,6 +375,22 @@ def feature_label(column: str) -> str:
     return FEATURE_LABELS.get(column, column)
 
 
+def in_sentence(label: str) -> str:
+    """Lower-case the first letter of a label for use inside a sentence.
+
+    A label that starts with an acronym (LASSO, ICT-specialist share, R&D ...) is returned
+    unchanged, so 'LASSO' never becomes 'lASSO'.
+    """
+    first_word = label.split()[0]
+    starts_with_acronym = sum(character.isupper() for character in first_word) > 1
+    return label if starts_with_acronym else label[0].lower() + label[1:]
+
+
+def join_names(names: list[str]) -> str:
+    """'A, B and C' from a list of names."""
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
 # Three country groups for colouring scatter plots. 27 countries cannot be told
 # apart by colour, so colour shows the group and a text label names the country.
 COUNTRY_GROUPS = {
@@ -370,6 +422,30 @@ DIVERGING_BLUE_RED = ["#184f95", "#3987e5", "#9ec5f4", "#f0efec", "#f3aaa6", "#e
 # stay visible next to the white neighbouring countries.
 DIVERGING_BLUE_RED_MAP = DIVERGING_BLUE_RED[:3] + ["#dddcd6"] + DIVERGING_BLUE_RED[4:]
 
+# Class limits (in %) of every map of the youth unemployment rate, observed or predicted,
+# so that the maps can be compared with each other.
+YOUTH_UNEMPLOYMENT_MAP_BREAKS = [5, 7.5, 10, 15, 20, 30]
+
+# Regions the main map frame cannot show: eight outermost regions lie outside it and the two
+# Spanish cities on the African coast are too small to see. Each is drawn in an inset.
+MAP_INSET_REGIONS = {
+    "ES70": "Canarias", "ES63": "Ceuta", "ES64": "Melilla", "PT20": "Açores", "PT30": "Madeira",
+    "FRY1": "Guadeloupe", "FRY2": "Martinique", "FRY3": "Guyane", "FRY4": "La Réunion", "FRY5": "Mayotte",
+}
+# An inset is framed on the parts of a region that have at least this share of the area of
+# its largest part.
+INSET_MAIN_PART_SHARE = 0.2
+# Neighbouring territories left out of the map background because they lie under the legend.
+MAP_BACKGROUND_EXCLUDED_COUNTRIES = ["IS"]
+MAP_BACKGROUND_EXCLUDED_REGIONS = ["NO0B"]          # Svalbard and Jan Mayen
+
+# Acknowledgements the data providers ask for; printed under every figure.
+SOURCE_NOTE = "Source: own calculations based on Eurostat data."
+SOURCE_NOTE_MAP = SOURCE_NOTE + " Administrative boundaries: © EuroGeographics."
+# Sentence for the caption of every map.
+MAP_INSET_NOTE = (f"The {len(MAP_INSET_REGIONS)} boxes under the map show the outermost regions and the cities of "
+                  "Ceuta and Melilla, each at its own scale.")
+
 
 def apply_plot_style() -> None:
     """Set matplotlib defaults shared by all figures (call once per script)."""
@@ -390,11 +466,19 @@ def apply_plot_style() -> None:
     })
 
 
-def save_figure(figure, file_stem: str) -> None:
-    """Save a figure to outputs/figures/<file_stem>.png at 300 dpi and close it."""
+def save_figure(figure, file_stem: str, source_note: str = SOURCE_NOTE) -> None:
+    """Save a figure to outputs/figures/<file_stem>.png at 300 dpi and close it.
+
+    The source note is written under the lowest element of the figure, wherever the
+    layout has put it, so it never overlaps an axis label.
+    """
     import matplotlib.pyplot as plt
 
     FIGURES_DIR.mkdir(parents=True, exist_ok=True)
+    if source_note:
+        drawn_area = figure.get_tightbbox(figure.canvas.get_renderer())      # in inches
+        figure.text(drawn_area.x0 / figure.get_figwidth(), drawn_area.y0 / figure.get_figheight() - 0.012,
+                    source_note, ha="left", va="top", fontsize=7, color=COLOR_TEXT_MUTED)
     figure.savefig(FIGURES_DIR / f"{file_stem}.png", dpi=300, bbox_inches="tight", facecolor="white")
     plt.close(figure)
     print(f"  saved outputs/figures/{file_stem}.png")
@@ -439,30 +523,28 @@ def plot_nuts2_choropleth(axis, values: pd.Series, class_breaks: list[float], cl
     values        Series indexed by NUTS 2 code
     class_breaks  upper bounds of all classes except the last, e.g. [5, 10, 15] gives 4 classes
     class_colors  one colour per class (len(class_breaks) + 1)
-    The frame shows continental Europe; the outermost regions (Canarias, Madeira, Acores,
-    French overseas departments) lie outside it.
+    The frame shows continental Europe. The regions in MAP_INSET_REGIONS (outermost regions,
+    Ceuta and Melilla) are drawn in a row of insets under the map, each at its own scale.
     """
     import numpy as np
     from matplotlib.patches import Patch
 
     boundaries = load_nuts2_boundaries()
     eu27 = boundaries[boundaries["geo"].map(is_eu27_nuts2)].copy()
-    # Neighbouring countries are drawn as context; Iceland is left out because it lies
-    # under the legend.
-    neighbours = boundaries[~boundaries["country"].isin(EU27_COUNTRY_CODES + ["IS"])]
-    eu27["value"] = eu27["geo"].map(values)
-
-    # Neighbours: white with a thin outline, so they cannot be mistaken for a data class.
+    # Neighbouring countries are drawn as context: white with a thin outline, so they
+    # cannot be mistaken for a data class.
+    neighbours = boundaries[~boundaries["country"].isin(EU27_COUNTRY_CODES + MAP_BACKGROUND_EXCLUDED_COUNTRIES)
+                            & ~boundaries["geo"].isin(MAP_BACKGROUND_EXCLUDED_REGIONS)]
     neighbours.plot(ax=axis, color="white", edgecolor="#c9c8c2", linewidth=0.35)
-    without_value = eu27[eu27["value"].isna()]
-    if len(without_value):
-        without_value.plot(ax=axis, color=COLOR_NO_DATA, edgecolor="white", linewidth=0.3, hatch="////")
-    with_value = eu27.dropna(subset=["value"]).copy()
-    with_value["class_index"] = np.digitize(with_value["value"], class_breaks, right=True)
-    for class_index, class_color in enumerate(class_colors):
-        in_class = with_value[with_value["class_index"] == class_index]
-        if len(in_class):
-            in_class.plot(ax=axis, color=class_color, edgecolor="white", linewidth=0.3)
+
+    eu27["value"] = eu27["geo"].map(values)
+    has_value = eu27["value"].notna()
+    eu27["fill_color"] = COLOR_NO_DATA
+    eu27.loc[has_value, "fill_color"] = [
+        class_colors[class_index] for class_index in np.digitize(eu27.loc[has_value, "value"], class_breaks, right=True)]
+    if (~has_value).any():
+        eu27[~has_value].plot(ax=axis, color=COLOR_NO_DATA, edgecolor="white", linewidth=0.3, hatch="////")
+    eu27[has_value].plot(ax=axis, color=eu27.loc[has_value, "fill_color"], edgecolor="white", linewidth=0.3)
 
     if class_labels is None:
         class_labels = ([f"up to {class_breaks[0]:g}"]
@@ -470,10 +552,50 @@ def plot_nuts2_choropleth(axis, values: pd.Series, class_breaks: list[float], cl
                         + [f"above {class_breaks[-1]:g}"])
     legend_handles = [Patch(facecolor=color, edgecolor="white", label=label)
                       for color, label in zip(class_colors, class_labels)]
-    if len(without_value):
+    if (~has_value).any():
         legend_handles.append(Patch(facecolor=COLOR_NO_DATA, edgecolor="white", hatch="////", label=no_data_label))
     axis.legend(handles=legend_handles, title=legend_title, loc="upper left", fontsize=8,
                 title_fontsize=8.5, alignment="left", borderaxespad=0.2)
     axis.set_xlim(2.45e6, 6.65e6)
     axis.set_ylim(1.30e6, 5.45e6)
     axis.set_axis_off()
+    _draw_region_insets(axis, eu27)
+
+
+def _draw_region_insets(axis, eu27) -> None:
+    """Row of small boxes under the map, one per region in MAP_INSET_REGIONS.
+
+    Each box shows one region in its map colour, in longitude and latitude at the region's
+    own scale (the boxes are not comparable in size with the map or with each other).
+    """
+    import numpy as np
+
+    inset_regions = eu27[eu27["geo"].isin(MAP_INSET_REGIONS)].to_crs(epsg=4326).set_index("geo")
+    box_width, box_height, box_gap = 0.086, 0.086, 0.0156
+    for position, (code, label) in enumerate(MAP_INSET_REGIONS.items()):
+        if code not in inset_regions.index:
+            continue
+        region = inset_regions.loc[[code]]
+        inset = axis.inset_axes([position * (box_width + box_gap), -0.115, box_width, box_height])
+        has_value = bool(region["value"].notna().iloc[0])
+        region.plot(ax=inset, color=region["fill_color"].iloc[0], edgecolor="#7d7c77", linewidth=0.3,
+                    hatch=None if has_value else "////")
+        # Zoom on the main islands: small islets far from them (Saint-Martin for Guadeloupe, the
+        # Selvagens for Madeira) would otherwise shrink the region to a few dots.
+        parts = region.explode(index_parts=False)
+        part_areas = parts.to_crs(epsg=3035).area.to_numpy()
+        main_parts = parts[part_areas >= INSET_MAIN_PART_SHARE * part_areas.max()]
+        west, south, east, north = main_parts.total_bounds
+        margin_x, margin_y = 0.12 * (east - west), 0.12 * (north - south)
+        inset.set_xlim(west - margin_x, east + margin_x)
+        inset.set_ylim(south - margin_y, north + margin_y)
+        # One degree of longitude is shorter than one of latitude away from the equator.
+        inset.set_aspect(1 / np.cos(np.radians((south + north) / 2)), adjustable="datalim")
+        inset.set_xticks([])
+        inset.set_yticks([])
+        inset.grid(False)
+        for spine in inset.spines.values():
+            spine.set_visible(True)
+            spine.set_color("#b9b8b2")
+            spine.set_linewidth(0.6)
+        inset.set_xlabel(label, fontsize=7, labelpad=2, color=COLOR_TEXT)
