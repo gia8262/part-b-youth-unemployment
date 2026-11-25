@@ -404,7 +404,7 @@ def figure_ai_oja_scatter(panel_stage2: pd.DataFrame) -> None:
         for group, group_color in COUNTRY_GROUP_COLORS.items():
             in_group = latest[latest["country_group"] == group]
             if x_column == "ai_ent_share_lag1":
-                # Filled marker: genuinely regional AI figure. Hollow marker: national or NUTS 1 figure.
+                # Filled marker: regional figure on AI adoption. Hollow marker: national or NUTS 1 figure.
                 regional = in_group[in_group["ai_is_regional"]]
                 parent_level = in_group[~in_group["ai_is_regional"]]
                 axis.scatter(regional[x_column], regional[TARGET_COLUMN], s=30, color=group_color,
@@ -457,9 +457,9 @@ def figure_ai_oja_scatter(panel_stage2: pd.DataFrame) -> None:
                             markeredgecolor="white", label=group) for group, color in COUNTRY_GROUP_COLORS.items()]
     level_handles = [
         Line2D([], [], marker="o", linestyle="", markersize=6, markerfacecolor=COLOR_TEXT_MUTED,
-               markeredgecolor="white", label="regional (NUTS 2) AI figure"),
+               markeredgecolor="white", label="AI adoption published for the region (NUTS 2)"),
         Line2D([], [], marker="o", linestyle="", markersize=6, markerfacecolor="none",
-               markeredgecolor=COLOR_TEXT_MUTED, label="national or NUTS 1 AI figure"),
+               markeredgecolor=COLOR_TEXT_MUTED, label="AI adoption published for the country or NUTS 1 only"),
     ]
     axis_ai.legend(handles=group_handles + level_handles, loc="center right")
     axis_oja.legend(handles=group_handles, loc="upper left")
@@ -509,11 +509,11 @@ def figure_ai_oja_scatter(panel_stage2: pd.DataFrame) -> None:
         f"""Across the {len(latest)} regions with a {MAP_YEAR} target, the correlation with youth unemployment is
         {ai_overall:.2f} for enterprise AI adoption and {oja_overall:.2f} for the ICT-specialist share of online job
         ads, both measured a year earlier. Only {len(regional_rows)} of the {len(latest)} points
-        ({100 * len(regional_rows) / len(latest):.0f}%, filled markers) carry a genuinely regional AI figure; the
+        ({100 * len(regional_rows) / len(latest):.0f}%, filled markers) carry a figure on AI adoption that is published for the region itself; the
         hollow markers repeat a national or NUTS 1 value, which is why most countries appear as vertical lines.
-        For those countries the AI variable can only separate countries, not regions. After removing country
+        For those countries AI adoption can only separate countries, not regions. After removing country
         averages, the correlation for AI adoption is {ai_within:.2f} on the {len(multi_region_rows)} regions in
-        {multi_region_rows['country'].nunique()} countries that publish regional AI data, which is
+        {multi_region_rows['country'].nunique()} countries that publish AI adoption by region, which is
         {describe_within(multi_region_rows, 'ai_ent_share_lag1', ai_overall, ai_within)}
         (countries: {join_names(sorted(multi_region_rows['country'].unique()))}). For the job-ad share the within-country
         correlation is {oja_within:.2f}, which is

@@ -16,15 +16,15 @@
     "model": "random_forest",
     "description": "Random forest, autoregressive, without AI and job-ad features",
     "test": {
-      "rmse": 2.585463402019623,
+      "rmse": 2.5854634020196237,
       "mae": 1.759611463414639,
-      "r2": 0.8561170222441661
+      "r2": 0.856117022244166
     },
     "group_kfold": {
       "rmse": 2.509808338286402,
-      "mae": 1.7319560643564373,
+      "mae": 1.7319560643564376,
       "r2": 0.8696014022762492,
-      "rmse_fold_sd": 0.26786880632012783
+      "rmse_fold_sd": 0.26786880632012744
     },
     "parameters": {
       "max_features": 0.5,
@@ -40,15 +40,15 @@
     "vs_persistence": {
       "significantly_better_than_persistence": true,
       "ci95_low_vs_persistence": -0.8208753709416055,
-      "ci95_high_vs_persistence": -0.03334572277423247
+      "ci95_high_vs_persistence": -0.033345722774232464
     },
     "forest_seed_spread": {
       "seeds": 10,
-      "min_rmse": 2.56855526018934,
-      "max_rmse": 2.5926289777169313,
-      "sd_rmse": 0.008563171678677008
+      "min_rmse": 2.5685552601893398,
+      "max_rmse": 2.592628977716931,
+      "sd_rmse": 0.0085631716786769
     },
-    "test_rmse_vs_persistence_pct": -14.065320349023136
+    "test_rmse_vs_persistence_pct": -14.065320349023114
   },
   "ai_oja_effect": {
     "combinations": 10,
@@ -56,7 +56,7 @@
     "test_rmse_unchanged": 1,
     "test_rmse_higher": 4,
     "significant_improvements": 0,
-    "mean_change_test_rmse": 0.023406481497484234,
+    "mean_change_test_rmse": 0.023406481497484144,
     "median_change_test_rmse": -0.0008456158551009008,
     "negligible_changes": 6,
     "negligible_change_points": 0.01,
@@ -65,7 +65,7 @@
     "group_kfold_lower": 2,
     "group_kfold_unchanged": 1,
     "group_kfold_higher": 7,
-    "mean_change_group_kfold_rmse": 0.049719650499784995,
+    "mean_change_group_kfold_rmse": 0.04971965049978504,
     "median_change_group_kfold_rmse": 0.01814353366044963
   },
   "largest_increase_note": "The largest increase (decision tree, structural) comes with a different tuned setting (max_depth 2, min_samples_leaf 10 with the two features, max_depth 3, min_samples_leaf 10 without), and that tree does not split on the added features at all: the change comes from the tuning, not from the features.",
@@ -83,10 +83,10 @@
     "stage1_model": "Random forest, autoregressive",
     "stage1_rmse": 2.6891266983911337,
     "stage1_mean_error": 0.7818829268292683,
-    "stage2_rmse": 2.585463402019623,
-    "stage2_mean_error": 0.006014390243865416,
-    "rmse_difference_ci95_low": -0.2793792665337283,
-    "rmse_difference_ci95_high": 0.06904863824632325
+    "stage2_rmse": 2.5854634020196237,
+    "stage2_mean_error": 0.006014390243865312,
+    "rmse_difference_ci95_low": -0.27937926653372824,
+    "rmse_difference_ci95_high": 0.06904863824632367
   },
   "forecast_2026": {
     "regions": 241,
@@ -105,12 +105,12 @@
     "median": 11.945999999999955,
     "min": 4.705650000000075,
     "max": 39.10324999999998,
-    "mean_predicted_change": -0.02338530805686736,
+    "mean_predicted_change": -0.023385308056867123,
     "regions_predicted_to_rise_by_more_than_1_point": 26,
     "regions_predicted_to_fall_by_more_than_1_point": 31,
     "regions_with_observed_rate": 211,
     "interval_coverage": 0.8,
-    "band_low_factor": 0.8231324436407036,
+    "band_low_factor": 0.8231324436407035,
     "band_high_factor": 1.225785753732534,
     "band_coverage_by_level": {
       "lowest third": {
@@ -140,7 +140,7 @@
       "R&D expenditure (% of GDP)"
     ],
     "runner_up_cross_check_correlation": 0.985538483581765,
-    "runner_up_cross_check_mean_abs_difference": 0.7707274068692286,
+    "runner_up_cross_check_mean_abs_difference": 0.7707274068692288,
     "runner_up_cross_check_max_abs_difference": 5.7994145078026165,
     "stage1_cross_check_correlation": 0.9923256370984974,
     "stage1_cross_check_mean_abs_difference": 0.6479383614339879
@@ -149,7 +149,7 @@
     "Random forest, autoregressive, without AI and job-ad features": {
       "high_need_threshold_pct": 17.1,
       "n": 205,
-      "mean_error_bias": 0.006014390243865416,
+      "mean_error_bias": 0.006014390243865312,
       "under_predicted_n": 94,
       "under_predicted_pct": 45.853658536585364,
       "mean_under_prediction": 1.9252835106382629,
@@ -157,10 +157,10 @@
       "largest_under_prediction": 8.559499999999705,
       "over_predicted_n": 111,
       "over_predicted_pct": 54.146341463414636,
-      "mean_over_prediction": 1.6193126126126511,
+      "mean_over_prediction": 1.6193126126126514,
       "over_by_more_than_3_points": 13,
-      "largest_over_prediction": 13.87584999999966,
-      "rmse_high_need_regions": 2.971499126735881,
+      "largest_over_prediction": 13.875849999999657,
+      "rmse_high_need_regions": 2.9714991267358815,
       "rmse_other_regions": 2.4403971316729973,
       "high_need_region_years": 52,
       "high_need_correctly_flagged": 40,

@@ -413,7 +413,7 @@ FEATURE_LABELS = {
     "adult_learning_25_64_lag1": "Adult learning participation 25-64",
     "ai_ent_share_lag1": "Enterprises using AI",
     "oja_ict_specialist_share_lag1": "ICT-specialist share of online job ads",
-    AI_GRANULARITY_COLUMN: "Territorial level of the AI figure",
+    AI_GRANULARITY_COLUMN: "Territorial level of the AI adoption figure",
     "year": "Year",
     "covid_flag": "COVID year (2020-2021)",
     "country": "Country",

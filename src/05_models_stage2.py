@@ -483,7 +483,7 @@ def figure_with_vs_without(comparison: pd.DataFrame, baselines: dict, effect: di
         {ai_shift['test_rows_above_train_max_pct']:.0f}% of the test regions lie above every training value, so the
         comparison shows whether one year's differences between regions carry over to the next, not whether rising
         AI adoption changes youth unemployment. In {ai_shift['regions_changing_level']} of the
-        {ai_shift['regions_in_both_years']} regions present in both years the AI figure also changes its territorial
+        {ai_shift['regions_in_both_years']} regions present in both years the figure on AI adoption also changes its territorial
         level ({ai_shift['countries_changing_level']}).""",
     )
 
@@ -562,9 +562,9 @@ def permutation_importance_table(rows: dict, results: dict, model_key: str) -> p
 def sensitivity_without_country(rows: dict, results: dict, model_key: str) -> pd.DataFrame:
     """The with-versus-without comparison again, with the country feature left out.
 
-    Most countries publish one national AI figure, so in a one-year sample that figure is
+    Most countries publish one national figure on AI adoption, so in a one-year sample it is
     identical for all regions of the country and adds nothing once the country is known.
-    Without the country feature the AI figure can act as a country-level signal.
+    Without the country feature, AI adoption can act as a country-level signal.
     """
     actual, regions = rows["test"][TARGET_COLUMN].to_numpy(), rows["test"]["geo"].to_numpy()
     sensitivity_rows = []
@@ -627,7 +627,7 @@ def partial_dependence_figure_and_caption(rows: dict, results: dict, model_key: 
         {int(importance_lookup.loc[('structural', 'ai_ent_share_lag1'), 'rank'])} of
         {int((importance_table['specification'] == 'structural').sum())}) and shuffling the job-ad share by
         {importance_lookup.loc[('structural', 'oja_ict_specialist_share_lag1'), 'rmse_increase']:+.3f} (rank
-        {int(importance_lookup.loc[('structural', 'oja_ict_specialist_share_lag1'), 'rank'])}). The AI figure is
+        {int(importance_lookup.loc[('structural', 'oja_ict_specialist_share_lag1'), 'rank'])}). AI adoption is
         regional for only {ai_regional_share_pct:.0f}% of the {len(rows['pooled'])} region-years in this sample, so
         its curve mostly reflects differences between countries; neither curve is a causal effect.""",
     )
@@ -694,7 +694,7 @@ def band_coverage_by_flag(test_rows: pd.DataFrame, predicted: np.ndarray) -> dic
 def ai_adoption_shift(rows: dict, forecast_rows: pd.DataFrame) -> dict:
     """How far enterprise AI adoption moves between the training year, the test year and the forecast.
 
-    The with/without comparison trains on one year and tests on the next. If the AI figure
+    The with/without comparison trains on one year and tests on the next. If AI adoption
     of the test year lies outside the range seen in training, or changes its territorial
     level, the test says less about the feature than the bare RMSE change suggests.
     """
@@ -950,7 +950,7 @@ def main() -> None:
     check_inputs(panel, forecast_rows)
     sample, rows = split_sample(panel)
     granularity_share = sample[AI_GRANULARITY_COLUMN].value_counts(normalize=True) * 100
-    print("  territorial level of the AI figure in the sample: "
+    print("  territorial level of the AI adoption figure in the sample: "
           + ", ".join(f"{level} {share:.1f}%" for level, share in granularity_share.items()))
     ai_shift = ai_adoption_shift(rows, forecast_rows)
     print(f"  enterprise AI adoption, mean of the regions: {ai_shift['mean_train']:.1f}% in the training rows, "

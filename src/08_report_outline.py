@@ -306,13 +306,14 @@ def write_data_section(add, data: dict) -> None:
     add("### The first lines of the report\n")
     add(f"- Title, for example: *{SUGGESTED_TITLE}* (the brief asks for a short title that describes the dataset; it "
         "also has to be entered in the course's project list).")
-    add("- **Dataset access link.** The brief says: 'Please include access link to the dataset at the beginning of "
-        "the project report.' Our dataset is the folder `data/` of the code folder, so the link is the link to "
-        "wherever the code folder is shared with the graders. `data/README.md` explains every file in it. Name "
-        "Eurostat as the source: https://ec.europa.eu/eurostat/data/database.")
+    add("- **Dataset access link:** ______________________________ (left blank; to be filled in by the team).")
+    add("- The brief says: 'Please include access link to the dataset at the beginning of the project report.' The "
+        "data come from the Eurostat open database, https://ec.europa.eu/eurostat/data/database. The exact files "
+        "we used are in the folder `data/` that goes with the code; `data/README.md` explains every file in it.")
     add("\n### 3.1 Data description (3 points)\n")
     add(f"- **What it is.** A table we built from {len(data['downloads'])} official Eurostat tables, downloaded "
-        "through Eurostat's public interface. One row is one region in one year.")
+        "through Eurostat's public interface. One row is one region in one year. Every figure in it is a statistic "
+        "published by Eurostat or computed from published ones.")
     add(f"- **Unit of observation.** NUTS 2 region x year. NUTS 2 regions are the EU's standard regions "
         f"({data['regions']} in the 27 member states).")
     add("- **Target.** The youth unemployment rate: unemployed people aged 15-29 as a percentage of the labour force "
@@ -333,7 +334,8 @@ def write_data_section(add, data: dict) -> None:
     add(f"  - Coarse figures for some countries: the internet-use indicators are regional for {ict['NUTS2_pct']:.0f}% "
         f"of region-years, and enterprise AI adoption for only {ai['NUTS2_pct']:.0f}%; the rest carry the figure "
         "of a larger area or of the whole country.")
-    add(f"  - AI adoption is measured only since {STAGE2_TRAIN_YEAR - 1} and only for enterprises with 10 or more "
+    add(f"  - AI adoption (the share of enterprises that use at least one AI technology, from Eurostat's survey of "
+        f"enterprises) is measured only since {STAGE2_TRAIN_YEAR - 1} and only for enterprises with 10 or more "
         "employees.")
     add(f"  - Region borders changed over time ({len(data['code_changes'])} regions affected); online job ads cover "
         "only jobs advertised online.")
@@ -532,9 +534,10 @@ def write_insights_section(add, data: dict, facts: dict) -> None:
         f"{average_error_text(on_test_year['stage2_mean_error'])}.")
     add(f"5. **Do not use regional AI adoption for targeting yet.** It is regional for only "
         f"{stage2['ai_granularity_share_pct'].get('NUTS2', 0):.0f}% of region-years and adds nothing measurable; better "
-        "regional AI data over more years would be needed to test it properly.")
+        "regional figures on AI adoption over more years would be needed to test it properly.")
     add("\n**Main limitations** (three or four sentences): the target is a noisy survey figure and is missing for "
-        "low-unemployment regions; several countries publish digital and AI figures only for large areas; the AI "
+        "low-unemployment regions; several countries publish digital and AI adoption figures only for large areas; "
+        "the AI adoption "
         "test rests on two years; the model was chosen on the test years, so its test error is slightly optimistic; "
         "everything is association, not cause.")
     add("\n### References and appendix (not counted in the five pages)\n")
@@ -615,7 +618,8 @@ def write_explanations_and_cautions(add, data: dict, facts: dict) -> None:
     add("\n## 9. What we must not claim\n")
     add("- **No causes.** The model shows which indicators help to predict, not what creates or reduces youth "
         "unemployment.")
-    add("- **Not 'AI does not matter'.** We found that the available AI figures do not improve this prediction. "
+    add("- **Not 'AI does not matter'.** We found that the available figures on AI adoption do not improve this "
+        "prediction. "
         "That is a statement about the data, not about AI.")
     add("- **Not 'digital adoption does not matter'** either: its indicators overlap with income and education, so "
         "the model can do without them once those are known.")

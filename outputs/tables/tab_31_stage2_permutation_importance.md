@@ -14,7 +14,7 @@
 | structural      | Random forest | emp_share_industry_lag1           | Employment share: industry                      | economic             |           0.011 |              0.021 |     12 |
 | structural      | Random forest | online_purchase_12m_lag1          | Online shoppers, last 12 months                 | digital              |           0.010 |              0.013 |     13 |
 | structural      | Random forest | youth_population_share_lag1       | Population share aged 15-29                     | demographic          |           0.009 |              0.005 |     14 |
-| structural      | Random forest | ai_granularity_lag1               | Territorial level of the AI figure              | context              |           0.006 |              0.003 |     15 |
+| structural      | Random forest | ai_granularity_lag1               | Territorial level of the AI adoption figure     | context              |           0.006 |              0.003 |     15 |
 | structural      | Random forest | emp_share_high_tech_lag1          | Employment share: high-tech sectors             | economic             |           0.005 |              0.015 |     16 |
 | structural      | Random forest | emp_share_info_comm_lag1          | Employment share: information and communication | economic             |           0.003 |              0.002 |     17 |
 | structural      | Random forest | tertiary_attainment_25_64_lag1    | Tertiary attainment 25-64                       | education            |           0.002 |              0.006 |     18 |
@@ -39,7 +39,7 @@
 | autoregressive  | Random forest | emp_share_industry_lag1           | Employment share: industry                      | economic             |           0.005 |              0.020 |     12 |
 | autoregressive  | Random forest | youth_population_share_lag1       | Population share aged 15-29                     | demographic          |           0.004 |              0.005 |     13 |
 | autoregressive  | Random forest | social_network_use_lag1           | Social network users                            | digital              |           0.004 |              0.010 |     14 |
-| autoregressive  | Random forest | ai_granularity_lag1               | Territorial level of the AI figure              | context              |           0.002 |              0.002 |     15 |
+| autoregressive  | Random forest | ai_granularity_lag1               | Territorial level of the AI adoption figure     | context              |           0.002 |              0.002 |     15 |
 | autoregressive  | Random forest | hh_internet_access_lag1           | Households with internet access                 | digital              |           0.001 |              0.004 |     16 |
 | autoregressive  | Random forest | internet_use_last_3m_lag1         | Internet users, last 3 months                   | digital              |           0.000 |              0.005 |     17 |
 | autoregressive  | Random forest | adult_learning_25_64_lag1         | Adult learning participation 25-64              | education            |          -0.000 |              0.004 |     18 |

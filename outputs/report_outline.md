@@ -35,11 +35,12 @@ Three figures and two small tables are the most that fit into five pages. Insert
 ### The first lines of the report
 
 - Title, for example: *Predicting regional youth unemployment in the EU with Eurostat data* (the brief asks for a short title that describes the dataset; it also has to be entered in the course's project list).
-- **Dataset access link.** The brief says: 'Please include access link to the dataset at the beginning of the project report.' Our dataset is the folder `data/` of the code folder, so the link is the link to wherever the code folder is shared with the graders. `data/README.md` explains every file in it. Name Eurostat as the source: https://ec.europa.eu/eurostat/data/database.
+- **Dataset access link:** ______________________________ (left blank; to be filled in by the team).
+- The brief says: 'Please include access link to the dataset at the beginning of the project report.' The data come from the Eurostat open database, https://ec.europa.eu/eurostat/data/database. The exact files we used are in the folder `data/` that goes with the code; `data/README.md` explains every file in it.
 
 ### 3.1 Data description (3 points)
 
-- **What it is.** A table we built from 23 official Eurostat tables, downloaded through Eurostat's public interface. One row is one region in one year.
+- **What it is.** A table we built from 23 official Eurostat tables, downloaded through Eurostat's public interface. One row is one region in one year. Every figure in it is a statistic published by Eurostat or computed from published ones.
 - **Unit of observation.** NUTS 2 region x year. NUTS 2 regions are the EU's standard regions (244 in the 27 member states).
 - **Target.** The youth unemployment rate: unemployed people aged 15-29 as a percentage of the labour force of that age. We use 15-29 instead of 15-24 because the regional figures for 15-24 are less reliable, and 15-29 covers people at the start of their career.
 - **Size.** 2,147 region-years, 240 regions, target years 2016-2025; each predictor is the value of the year before.
@@ -59,7 +60,7 @@ Three figures and two small tables are the most that fit into five pages. Insert
   - The target is a survey estimate. 18.5% of the values carry Eurostat's low-reliability flag (few survey answers behind them).
   - Selection bias: 292 of 2,440 possible region-years have no published rate, 274 of them because Eurostat withholds rates that are too small to measure (Germany alone: 160). The sample therefore over-represents regions with higher unemployment.
   - Coarse figures for some countries: the internet-use indicators are regional for 77% of region-years, and enterprise AI adoption for only 28%; the rest carry the figure of a larger area or of the whole country.
-  - AI adoption is measured only since 2023 and only for enterprises with 10 or more employees.
+  - AI adoption (the share of enterprises that use at least one AI technology, from Eurostat's survey of enterprises) is measured only since 2023 and only for enterprises with 10 or more employees.
   - Region borders changed over time (24 regions affected); online job ads cover only jobs advertised online.
   - Junior positions (our side interest): Eurostat publishes no figures on junior or entry-level vacancies by region. The closest official measure is the share of online job ads for ICT specialists, which we use.
   - The indicators are related to youth unemployment; that does not make them causes of it.
@@ -169,9 +170,9 @@ MAE, R squared and the error on unseen regions are those of the version with las
 2. **Use the model above all for small regions with noisy figures.** There it improves on last year's figure by 0.96 points; for regions with solid figures the gain is 0.16 and not significant.
 3. **Read every prediction with its band, and with more caution in poorer regions.** The error is 3.5 points in the poorest third of regions against 1.7 in the richest, and for low-reliability values the band held only 66% of the time instead of 80%.
 4. **Refit the model every year on recent years.** In 2025 the model fitted on ten years was 0.78 points too low on average, because it had learned from years of falling unemployment; the one fitted on the latest year was 0.01 points too low.
-5. **Do not use regional AI adoption for targeting yet.** It is regional for only 29% of region-years and adds nothing measurable; better regional AI data over more years would be needed to test it properly.
+5. **Do not use regional AI adoption for targeting yet.** It is regional for only 29% of region-years and adds nothing measurable; better regional figures on AI adoption over more years would be needed to test it properly.
 
-**Main limitations** (three or four sentences): the target is a noisy survey figure and is missing for low-unemployment regions; several countries publish digital and AI figures only for large areas; the AI test rests on two years; the model was chosen on the test years, so its test error is slightly optimistic; everything is association, not cause.
+**Main limitations** (three or four sentences): the target is a noisy survey figure and is missing for low-unemployment regions; several countries publish digital and AI adoption figures only for large areas; the AI adoption test rests on two years; the model was chosen on the test years, so its test error is slightly optimistic; everything is association, not cause.
 
 ### References and appendix (not counted in the five pages)
 
@@ -257,7 +258,7 @@ We must be able to explain every output. These five sentences cover what the rep
 ## 9. What we must not claim
 
 - **No causes.** The model shows which indicators help to predict, not what creates or reduces youth unemployment.
-- **Not 'AI does not matter'.** We found that the available AI figures do not improve this prediction. That is a statement about the data, not about AI.
+- **Not 'AI does not matter'.** We found that the available figures on AI adoption do not improve this prediction. That is a statement about the data, not about AI.
 - **Not 'digital adoption does not matter'** either: its indicators overlap with income and education, so the model can do without them once those are known.
 - **Not precise forecasts.** Every 2026 figure has an error band; neighbouring regions on the map often differ by less than the band.
 - **Not 'the model always beats last year's value'.** The gain is clear for noisy figures of small regions and not significant for solid ones; for the age group 15-24 the model is not significantly better than 'same as last year' (table 27).

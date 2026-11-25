@@ -227,8 +227,8 @@ def write_header(add, data: dict) -> None:
     add("")
     add("**Dataset access link (goes at the top of the report).** The brief asks for access to the exact data used. "
         "That is the folder `data/` of this repository: `data/raw/` (the Eurostat tables as downloaded) and "
-        "`data/processed/` (the panels built from them); `data/README.md` describes every file. The link at the top "
-        "of the report is the link to the shared copy of the repository or of that folder. "
+        "`data/processed/` (the panels built from them); `data/README.md` describes every file. The link itself "
+        "is left open here for the team to fill in. "
         f"Source of every table: Eurostat open database, {EUROSTAT_DATABASE_LINK} ({len(downloads)} tables pulled, "
         f"{model_tables_used(data['dictionary'])} of them used in the models; each with its own link, code and "
         f"filters in section 8, table 1). Data were pulled through the Eurostat API on {join_names(pull_dates)}. "
@@ -316,7 +316,7 @@ def write_data(add, data: dict) -> None:
         f"For enterprise AI adoption only **{ai['NUTS2_pct']:.1f}%** of the {len(panel2)} Stage 2 region-years have "
         f"a regional figure; {ai['NUTS1_pct']:.1f}% use a NUTS 1 and {ai['national_pct']:.1f}% a national figure "
         f"(table 2 lists the countries). In {shift['regions_changing_level']} of the {shift['regions_in_both_years']} "
-        "regions present in both Stage 2 years the level of the AI figure changes from one year to the next "
+        "regions present in both Stage 2 years the level of the AI adoption figure changes from one year to the next "
         f"({shift['countries_changing_level']}), which adds noise to the comparison with and without AI.")
     never_regional = panel2.groupby(["geo", "region_name"])[f"{ict_column}_granularity"].agg(
         lambda levels: (levels == "imputed").all())
@@ -769,7 +769,7 @@ def write_insights(add, data: dict) -> None:
         add("3. **Enterprise AI adoption and digital labour demand do not materially improve the prediction with the "
             f"data available today.** The median change in test RMSE is {effect['median_change_test_rmse']:+.3f} "
             f"points and it is significant in {effect['significant_improvements']} of {effect['combinations']} cases. "
-            f"A likely reason is measurement: the AI figure is regional for only {ai_share:.0f}% of the "
+            f"A likely reason is measurement: AI adoption is published by region for only {ai_share:.0f}% of the "
             f"{stage2['sample_rows']} region-years of the modelling sample, covers two years, and almost doubles "
             "between them (section 2).")
     else:
