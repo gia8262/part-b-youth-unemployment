@@ -90,8 +90,6 @@ FIGURE_PLAN = [
      "Main text, section 5", "Slide 9"),
     ("fig_16_maps_observed_2025_predicted_2026", "Observed 2025, predicted 2026 and the predicted change side by side",
      "Appendix", "Alternative for slide 9"),
-    ("fig_17_junior_ads_vs_youth_unemployment", "Junior job ads per 1,000 young residents against youth unemployment",
-     "Appendix, descriptive only", "-"),
 ]
 
 # The tables worth using, with the place where each belongs.
@@ -305,12 +303,13 @@ def write_data_section(add, data: dict) -> None:
     ai = granularity.loc[("stage 2", "ai_ent_share_lag1")]
     top_country, top_count = next(iter(missing["missing_by_country"].items()))
     add("\n## 3. What to write, section by section\n")
-    add("### Top of the report\n")
+    add("### The first lines of the report\n")
     add(f"- Title, for example: *{SUGGESTED_TITLE}* (the brief asks for a short title that describes the dataset; it "
         "also has to be entered in the course's project list).")
-    add("- **Dataset access link:** the link to the shared copy of the code folder, or of its folder `data/`. "
-        "`data/README.md` explains every file in it. Add Eurostat as the source: "
-        "https://ec.europa.eu/eurostat/data/database.")
+    add("- **Dataset access link.** The brief says: 'Please include access link to the dataset at the beginning of "
+        "the project report.' Our dataset is the folder `data/` of the code folder, so the link is the link to "
+        "wherever the code folder is shared with the graders. `data/README.md` explains every file in it. Name "
+        "Eurostat as the source: https://ec.europa.eu/eurostat/data/database.")
     add("\n### 3.1 Data description (3 points)\n")
     add(f"- **What it is.** A table we built from {len(data['downloads'])} official Eurostat tables, downloaded "
         "through Eurostat's public interface. One row is one region in one year.")
@@ -338,6 +337,8 @@ def write_data_section(add, data: dict) -> None:
         "employees.")
     add(f"  - Region borders changed over time ({len(data['code_changes'])} regions affected); online job ads cover "
         "only jobs advertised online.")
+    add("  - Junior positions (our side interest): Eurostat publishes no figures on junior or entry-level vacancies "
+        "by region. The closest official measure is the share of online job ads for ICT specialists, which we use.")
     add("  - The indicators are related to youth unemployment; that does not make them causes of it.")
 
 
@@ -627,7 +628,7 @@ def write_explanations_and_cautions(add, data: dict, facts: dict) -> None:
     add("- **No filled-in targets and no invented values.** A region without a published rate is not in the sample, "
         "and regions without a published total unemployment rate get no prediction.")
     add("\n## 10. Checklist before submitting\n")
-    add("- [ ] Dataset access link at the top of the report, and it opens for someone outside the team.")
+    add("- [ ] Dataset access link in the first lines of the report, and it opens for someone outside the team.")
     add("- [ ] Project title entered in the course's project list.")
     add("- [ ] Report at most 5 pages without appendix and references; deck at most 10 slides.")
     add("- [ ] All six components of the brief have their own heading or paragraph.")

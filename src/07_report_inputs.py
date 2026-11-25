@@ -79,7 +79,14 @@ COVID_SPAN = f"{COVID_TARGET_YEARS[0]}-{COVID_TARGET_YEARS[-1]}"
 # A change in RMSE below this many points is called immaterial in the insights: it is a
 # fraction of the gaps between model families, which are 0.2 to 0.8 points on the test set.
 MATERIAL_CHANGE_POINTS = 0.1
-ADZUNA_FIGURE = "fig_17_junior_ads_vs_youth_unemployment"
+# Why the team's side interest, junior positions, is not part of the analysis (limitations).
+JUNIOR_POSITIONS_NOTE = (
+    "Junior positions, the team's side interest, could not be studied with official data: Eurostat publishes no "
+    "figures on junior or entry-level vacancies by region (catalogue checked on 25 November 2026). The closest "
+    "official measure of labour demand that covers almost every region is the share of online job ads for ICT "
+    "specialists, which is part of the Stage 2 models. A count of job ads that contain the word 'junior' on a "
+    "commercial job site was considered and left out: one snapshot of one site in eight countries is too weak "
+    "a basis for a statement about regions.")
 
 # Title and reading note for every table, in file order.
 TABLE_NOTES = {
@@ -162,7 +169,6 @@ TABLE_NOTES = {
     "tab_34_forecast_2026_by_region": (
         "Forward prediction for 2026 by region",
         "The stakeholder-facing output, sorted from highest to lowest predicted rate; regions without a prediction last."),
-    "tab_35_adzuna_junior_ads": ("Adzuna junior ads snapshot", "Only present if the optional Adzuna step was run."),
 }
 
 # Existing analyses that were consulted (the course brief asks for them to be disclosed).
@@ -856,13 +862,7 @@ def write_decisions(add, data: dict) -> None:
         "codes as labels, because 27 colours cannot be told apart.")
     add("- Two files were added to the planned layout: `src/modelling.py` (shared model code) and "
         "`src/07_report_inputs.py` (this file's generator).")
-    if (FIGURES_DIR / f"{ADZUNA_FIGURE}.png").exists() and (TABLES_DIR / "tab_35_adzuna_junior_ads.csv").exists():
-        adzuna = read_table("tab_35_adzuna_junior_ads")
-        add(f"- The Adzuna junior-ads figure (figure 17, table 35) is a snapshot of {adzuna['snapshot_date'].iloc[0]} "
-            f"with {len(adzuna)} regions matched to a NUTS code. It is descriptive only and enters no model.")
-    else:
-        add("- The Adzuna junior-ads figure was not produced: no API key in `.env`. The code is in "
-            "`src/06_figures_maps.py` and has not been run against the live API.")
+    add(f"- {JUNIOR_POSITIONS_NOTE}")
 
 
 def write_explanations(add, data: dict) -> None:

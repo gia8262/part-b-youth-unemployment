@@ -32,10 +32,10 @@ Three figures and two small tables are the most that fit into five pages. Insert
 
 ## 3. What to write, section by section
 
-### Top of the report
+### The first lines of the report
 
 - Title, for example: *Predicting regional youth unemployment in the EU with Eurostat data* (the brief asks for a short title that describes the dataset; it also has to be entered in the course's project list).
-- **Dataset access link:** the link to the shared copy of the code folder, or of its folder `data/`. `data/README.md` explains every file in it. Add Eurostat as the source: https://ec.europa.eu/eurostat/data/database.
+- **Dataset access link.** The brief says: 'Please include access link to the dataset at the beginning of the project report.' Our dataset is the folder `data/` of the code folder, so the link is the link to wherever the code folder is shared with the graders. `data/README.md` explains every file in it. Name Eurostat as the source: https://ec.europa.eu/eurostat/data/database.
 
 ### 3.1 Data description (3 points)
 
@@ -61,6 +61,7 @@ Three figures and two small tables are the most that fit into five pages. Insert
   - Coarse figures for some countries: the internet-use indicators are regional for 77% of region-years, and enterprise AI adoption for only 28%; the rest carry the figure of a larger area or of the whole country.
   - AI adoption is measured only since 2023 and only for enterprises with 10 or more employees.
   - Region borders changed over time (24 regions affected); online job ads cover only jobs advertised online.
+  - Junior positions (our side interest): Eurostat publishes no figures on junior or entry-level vacancies by region. The closest official measure is the share of online job ads for ICT specialists, which we use.
   - The indicators are related to youth unemployment; that does not make them causes of it.
 
 ### 3.2 Objective and predictive question (3 points)
@@ -264,7 +265,7 @@ We must be able to explain every output. These five sentences cover what the rep
 
 ## 10. Checklist before submitting
 
-- [ ] Dataset access link at the top of the report, and it opens for someone outside the team.
+- [ ] Dataset access link in the first lines of the report, and it opens for someone outside the team.
 - [ ] Project title entered in the course's project list.
 - [ ] Report at most 5 pages without appendix and references; deck at most 10 slides.
 - [ ] All six components of the brief have their own heading or paragraph.

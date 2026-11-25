@@ -1,4 +1,4 @@
-"""Step 6: maps for the report and the deck, and the optional Adzuna junior-ads figure.
+"""Step 6: maps for the report and the deck.
 
 Reads
     data/processed/region_year_indicators.csv          observed youth unemployment 2025
@@ -7,18 +7,11 @@ Reads
     outputs/tables/tab_34_forecast_2026_by_region.csv  forward prediction for 2026
     outputs/tables/stage1_summary.json, stage2_summary.json, panel_summary.json
     data/raw/NUTS_RG_20M_2024_4326_LEVL_2.geojson      region boundaries
-    .env (optional)                                    ADZUNA_APP_ID, ADZUNA_APP_KEY
-    data/raw/lfst_r_lfu3rt.csv, demo_r_pjangrp3.csv    only for the optional Adzuna figure
 
 Writes (outputs/figures/, with captions in captions.md)
     fig_14_map_stage1_test_residuals          where the preferred Stage 1 model under- and over-predicts
     fig_15_map_prediction_2026                predicted youth unemployment rate 2026 (deck)
     fig_16_maps_observed_2025_predicted_2026  observed 2025, predicted 2026 and the predicted change
-
-Writes only if Adzuna credentials are present in .env
-    data/raw/adzuna_geodata_<country>_<date>.json     raw API responses of the snapshot
-    outputs/tables/tab_35_adzuna_junior_ads           matched regions and ads per 1,000 young residents
-    outputs/figures/fig_17_junior_ads_vs_youth_unemployment
 
 The map of the observed 2025 target on its own is fig_02 (03_descriptives.py); here it is
 redrawn next to the 2026 prediction on the same colour scale so the two can be compared.
@@ -29,24 +22,17 @@ Run from the repository root:  python src/06_figures_maps.py
 from __future__ import annotations
 
 import json
-import os
-import time
-import unicodedata
-from datetime import date
 
 import pandas as pd
 
 from modelling import MODEL_LABELS
 from utils import (
-    COLOR_BLUE,
-    COLOR_TEXT_MUTED,
     DIVERGING_BLUE_RED_MAP,
     FIGURES_DIR,
     FORECAST_TARGET_YEAR,
     MAP_INSET_NOTE,
     MAX_CARRY_FORWARD_YEARS,
     PROCESSED_DATA_DIR,
-    RAW_DATA_DIR,
     REPO_ROOT,
     SEQUENTIAL_BLUES,
     SOURCE_NOTE_MAP,
@@ -60,10 +46,8 @@ from utils import (
     join_names,
     plot_nuts2_choropleth,
     print_section,
-    read_raw_dataset_long,
     require_file,
     save_figure,
-    save_table,
     write_caption,
 )
 
@@ -250,148 +234,6 @@ def maps_observed_and_predicted(region_year: pd.DataFrame, forecast: pd.DataFram
 
 
 # --------------------------------------------------------------------------- #
-# Optional: Adzuna junior-ads snapshot (descriptive only, never a model input)
-# --------------------------------------------------------------------------- #
-# Adzuna's top-level regions are NUTS 2 for AT, ES, IT, NL and (roughly) PL and NUTS 1 for
-# DE, FR and BE. NUTS 1 names are listed here; NUTS 2 names come from nuts_lookup.csv.
-ADZUNA_COUNTRIES = {"at": "AT", "be": "BE", "de": "DE", "es": "ES", "fr": "FR", "it": "IT", "nl": "NL", "pl": "PL"}
-ADZUNA_NUTS1_NAMES = {
-    "DE1": ["Baden-Württemberg"], "DE2": ["Bayern", "Bavaria"], "DE3": ["Berlin"], "DE4": ["Brandenburg"],
-    "DE5": ["Bremen"], "DE6": ["Hamburg"], "DE7": ["Hessen", "Hesse"], "DE8": ["Mecklenburg-Vorpommern"],
-    "DE9": ["Niedersachsen", "Lower Saxony"], "DEA": ["Nordrhein-Westfalen", "North Rhine-Westphalia"],
-    "DEB": ["Rheinland-Pfalz", "Rhineland-Palatinate"], "DEC": ["Saarland"], "DED": ["Sachsen", "Saxony"],
-    "DEE": ["Sachsen-Anhalt", "Saxony-Anhalt"], "DEF": ["Schleswig-Holstein"], "DEG": ["Thüringen", "Thuringia"],
-    "FR1": ["Île-de-France", "Ile-de-France"], "FRB": ["Centre-Val de Loire"], "FRC": ["Bourgogne-Franche-Comté"],
-    "FRD": ["Normandie"], "FRE": ["Hauts-de-France"], "FRF": ["Grand Est"], "FRG": ["Pays de la Loire"],
-    "FRH": ["Bretagne"], "FRI": ["Nouvelle-Aquitaine"], "FRJ": ["Occitanie"], "FRK": ["Auvergne-Rhône-Alpes"],
-    "FRL": ["Provence-Alpes-Côte d'Azur"], "FRM": ["Corse"],
-    "BE1": ["Bruxelles", "Brussels", "Brussel", "Région de Bruxelles-Capitale"],
-    "BE2": ["Vlaanderen", "Flandre", "Flanders", "Vlaams Gewest"], "BE3": ["Wallonie", "Wallonia", "Région wallonne"],
-}
-ADZUNA_SECONDS_BETWEEN_CALLS = 3     # free tier allows 25 calls per minute; this script makes 16
-ADZUNA_MINIMUM_MATCHED_REGIONS = 30  # below this the figure is not drawn
-
-
-def normalise_name(name: str) -> str:
-    """Lower-case a region name and strip accents and punctuation, for exact matching."""
-    without_accents = unicodedata.normalize("NFKD", str(name)).encode("ascii", "ignore").decode("ascii")
-    return "".join(character for character in without_accents.lower() if character.isalnum())
-
-
-def fetch_adzuna_junior_ads(app_id: str, app_key: str) -> pd.DataFrame:
-    """Call the official Adzuna API (never a scraper) and return one row per region.
-
-    Two calls per country: /geodata?what=junior gives live ads matching 'junior' by
-    top-level region, /search/1?what=junior gives the national total. The raw responses
-    are cached in data/raw/ with the snapshot date.
-    """
-    import requests
-
-    snapshot_date = date.today().isoformat()
-    region_rows = []
-    for adzuna_country, country in ADZUNA_COUNTRIES.items():
-        base_url = f"https://api.adzuna.com/v1/api/jobs/{adzuna_country}"
-        credentials = {"app_id": app_id, "app_key": app_key, "what": "junior", "content-type": "application/json"}
-        geodata = requests.get(f"{base_url}/geodata", params=credentials, timeout=60)
-        geodata.raise_for_status()
-        time.sleep(ADZUNA_SECONDS_BETWEEN_CALLS)
-        search = requests.get(f"{base_url}/search/1", params={**credentials, "results_per_page": 1}, timeout=60)
-        search.raise_for_status()
-        time.sleep(ADZUNA_SECONDS_BETWEEN_CALLS)
-        (RAW_DATA_DIR / f"adzuna_geodata_{adzuna_country}_{snapshot_date}.json").write_text(geodata.text, encoding="utf-8")
-        national_total = search.json().get("count")
-        for location in geodata.json().get("locations", []):
-            area = location.get("location", {}).get("area", [])
-            if len(area) >= 2:   # [country, region]; deeper levels are not requested
-                region_rows.append({"country": country, "adzuna_region": area[1], "junior_ads": location.get("count"),
-                                    "junior_ads_national_total": national_total, "snapshot_date": snapshot_date})
-    return pd.DataFrame(region_rows)
-
-
-def junior_ads_figure(adzuna_regions: pd.DataFrame, lookup: pd.DataFrame) -> None:
-    """Match Adzuna regions to NUTS codes by exact (accent-insensitive) name and draw fig_17.
-
-    A name that does not match is reported and left out; nothing is guessed.
-    """
-    name_to_code = {(row.country, normalise_name(row.name)): row.code for row in lookup.itertuples()}
-    for code, names in ADZUNA_NUTS1_NAMES.items():
-        for name in names:
-            name_to_code[(code[:2], normalise_name(name))] = code
-    adzuna_regions = adzuna_regions.copy()
-    adzuna_regions["geo"] = [name_to_code.get((row.country, normalise_name(row.adzuna_region)))
-                             for row in adzuna_regions.itertuples()]
-    unmatched = adzuna_regions[adzuna_regions["geo"].isna()]
-    matched = adzuna_regions.dropna(subset=["geo"]).copy()
-    print(f"  Adzuna regions returned: {len(adzuna_regions)}; matched to a NUTS code: {len(matched)}; "
-          f"not matched: {len(unmatched)}")
-    if len(unmatched):
-        print("  not matched (left out, add the name to ADZUNA_NUTS1_NAMES or check the NUTS 2 name): "
-              + ", ".join(f"{row.country}: {row.adzuna_region}" for row in unmatched.itertuples()))
-
-    # Youth unemployment 2025 and population aged 15-29 at the level of each matched region
-    # (NUTS 1 or NUTS 2), straight from the cached Eurostat pulls.
-    unemployment = read_raw_dataset_long("lfst_r_lfu3rt")
-    unemployment = unemployment[(unemployment["age"] == "Y15-29") & (unemployment["period"] == str(OBSERVED_YEAR))]
-    population = read_raw_dataset_long("demo_r_pjangrp3")
-    population = population[population["age"].isin(["Y15-19", "Y20-24", "Y25-29"]) & (population["period"] == str(OBSERVED_YEAR))]
-    matched["youth_unemp_rate_2025"] = matched["geo"].map(unemployment.set_index("geo")["value"])
-    matched["population_15_29"] = matched["geo"].map(population.groupby("geo")["value"].sum())
-    matched["junior_ads_per_1000_young"] = 1000 * matched["junior_ads"] / matched["population_15_29"]
-    save_table(matched, "tab_35_adzuna_junior_ads", float_format="%.3f")
-    usable = matched.dropna(subset=["youth_unemp_rate_2025", "junior_ads_per_1000_young"])
-    if len(usable) < ADZUNA_MINIMUM_MATCHED_REGIONS:
-        print(f"  fig_17 not drawn: only {len(usable)} regions have both values "
-              f"(minimum {ADZUNA_MINIMUM_MATCHED_REGIONS}).")
-        return
-
-    figure, axis = plt.subplots(figsize=(7.4, 5.2))
-    axis.scatter(usable["junior_ads_per_1000_young"], usable["youth_unemp_rate_2025"], s=34, color=COLOR_BLUE,
-                 edgecolor="white", linewidth=0.6)
-    for row in usable.nlargest(5, "junior_ads_per_1000_young").itertuples():
-        axis.annotate(f"{row.adzuna_region} ({row.country})", (row.junior_ads_per_1000_young, row.youth_unemp_rate_2025),
-                      xytext=(5, 4), textcoords="offset points", fontsize=7.5, color=COLOR_TEXT_MUTED)
-    axis.set_xlabel("Live online ads matching 'junior' per 1,000 residents aged 15-29")
-    axis.set_ylabel(f"Youth unemployment rate 15-29, %, {OBSERVED_YEAR}")
-    axis.set_title("Junior job ads and youth unemployment")
-    snapshot = usable["snapshot_date"].iloc[0]
-    save_figure(figure, "fig_17_junior_ads_vs_youth_unemployment",
-                source_note=f"Job ad counts: Jobs by Adzuna (https://www.adzuna.com), API snapshot of {snapshot}. "
-                            "Unemployment and population: Eurostat.")
-    correlation = usable[["junior_ads_per_1000_young", "youth_unemp_rate_2025"]].corr().iloc[0, 1]
-    write_caption(
-        "fig_17_junior_ads_vs_youth_unemployment",
-        "Junior job ads per 1,000 young residents vs youth unemployment (Adzuna snapshot)",
-        f"""Each point is one of {len(usable)} regions in {usable['country'].nunique()} countries covered by Adzuna
-        (NUTS 2 for Austria, Spain, Italy, the Netherlands and Poland; NUTS 1 for Germany, France and Belgium). The
-        horizontal axis is the number of live online ads matching the word 'junior' on {snapshot} per 1,000
-        residents aged 15-29; the vertical axis is the {OBSERVED_YEAR} youth unemployment rate. The correlation is
-        {correlation:.2f}. This is a single snapshot taken after the unemployment figures, so it is descriptive
-        only and enters no model; ad counts depend on how widely the word 'junior' is used in each language and on
-        Adzuna's coverage of each country. Job ad counts: Jobs by Adzuna.""",
-    )
-
-
-def optional_adzuna_step(lookup: pd.DataFrame) -> None:
-    """Run the Adzuna figure only when Adzuna API credentials are in .env."""
-    from dotenv import load_dotenv
-
-    load_dotenv(REPO_ROOT / ".env")
-    app_id, app_key = os.getenv("ADZUNA_APP_ID"), os.getenv("ADZUNA_APP_KEY")
-    if not app_id or not app_key:
-        print("  skipped: no ADZUNA_APP_ID / ADZUNA_APP_KEY in .env. Copy .env.example to .env and add a free key "
-              "from https://developer.adzuna.com to produce fig_17. Nothing else depends on it.")
-        return
-    try:
-        junior_ads_figure(fetch_adzuna_junior_ads(app_id, app_key), lookup)
-    except Exception as error:  # noqa: BLE001 - an optional add-on must never break the maps
-        # Only the error type and the HTTP status are printed: the message of a failed request
-        # contains the full URL, and the URL contains the API key.
-        status = getattr(getattr(error, "response", None), "status_code", None)
-        print(f"  Adzuna step failed ({type(error).__name__}" + (f", HTTP status {status}" if status else "")
-              + "). The maps above are not affected.")
-
-
-# --------------------------------------------------------------------------- #
 # Main
 # --------------------------------------------------------------------------- #
 def read_summary(file_name: str, written_by: str) -> dict:
@@ -400,7 +242,7 @@ def read_summary(file_name: str, written_by: str) -> dict:
 
 
 def main() -> None:
-    """Draw the three maps with their captions, then the Adzuna figure if a key is present."""
+    """Draw the three maps with their captions."""
     region_year = pd.read_csv(require_file(PROCESSED_DATA_DIR / "region_year_indicators.csv", "02_build_panel.py"))
     lookup = pd.read_csv(require_file(PROCESSED_DATA_DIR / "nuts_lookup.csv", "02_build_panel.py"))
     predictions = pd.read_csv(require_file(TABLES_DIR / "tab_28_stage1_test_predictions.csv", "04_models_stage1.py"))
@@ -416,8 +258,6 @@ def main() -> None:
     map_prediction(forecast, stage2_summary, panel_summary)
     maps_observed_and_predicted(region_year, forecast)
 
-    print_section("OPTIONAL: ADZUNA JUNIOR-ADS FIGURE")
-    optional_adzuna_step(lookup)
     print(f"\nFigures are in {FIGURES_DIR.relative_to(REPO_ROOT)}/, captions in captions.md")
 
 
