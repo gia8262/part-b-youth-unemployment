@@ -33,8 +33,10 @@ from utils import (
     FIGURES_DIR,
     MAX_CARRY_FORWARD_YEARS,
     MISSING_SHARE_LIMIT_PCT,
+    PREDICTIVE_QUESTION,
     PROCESSED_DATA_DIR,
     REPO_ROOT,
+    RESEARCH_QUESTION,
     STAGE1_TEST_YEARS,
     STAGE1_TRAIN_YEARS,
     STAGE1_VALIDATION_YEAR,
@@ -177,6 +179,18 @@ def results_table(comparison: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def importance_shares_by_group(structural_importance: pd.DataFrame) -> dict:
+    """Share of the summed permutation importance of the structural model per group of indicators, in %.
+
+    A negative importance (shuffling the feature happened to lower the error) counts as zero.
+    """
+    names = {"economic": "economy and labour market", "context": "country and year", "demographic": "demography",
+             "education": "education", "digital": "digital adoption"}
+    positive = structural_importance["rmse_increase"].clip(lower=0)
+    shares = 100 * positive.groupby(structural_importance["group"]).sum() / positive.sum()
+    return {names.get(group, group): float(share) for group, share in shares.sort_values(ascending=False).items()}
+
+
 def load_inputs() -> dict:
     """The summaries and tables the outline quotes."""
     panel = pd.read_csv(require_output(PROCESSED_DATA_DIR / "panel_stage1.csv"))
@@ -223,6 +237,8 @@ def headline_facts(data: dict) -> dict:
         "gain_flagged": split["with_low_reliability_flag"],
         "structural_rmse": stage1["preferred_by_specification"]["structural"]["test"]["rmse"],
         "structural_model": stage1["preferred_by_specification"]["structural"]["model_label"],
+        "structural_r2": stage1["preferred_by_specification"]["structural"]["test"]["r2"],
+        "importance_by_group": importance_shares_by_group(structural_importance),
         "rmse_without_unemployment": float(without_unemployment["test_rmse"]),
         "top_features": [in_sentence(label) for label in preferred_importance["label"].head(3)],
         "digital_share": float(100 * positive[structural_importance["group"] == "digital"].sum() / positive.sum()),
@@ -251,8 +267,9 @@ def write_introduction(add, data: dict, facts: dict) -> None:
     add("Limits from the brief: report of at most 5 pages (appendices and references do not count) with the dataset "
         "access link at the top; deck of at most 10 slides. The code folder is handed in with the report.")
     add("\n## 1. The project in seven sentences\n")
-    add("1. **Question.** Can we predict a region's youth unemployment rate (age 15-29) one year ahead from what we "
-        "know about the region the year before, and do enterprise AI adoption and digital job ads improve that prediction?")
+    add(f"1. **Our research question.** *{RESEARCH_QUESTION}* To answer it we predict each region's youth "
+        "unemployment rate (age 15-29) one year ahead from its indicators of the year before, and test whether "
+        "enterprise AI adoption and digital job ads improve that prediction.")
     add(f"2. **Data.** {len(data['downloads'])} Eurostat tables, combined into one table with a row per region and "
         f"year: {len(data['panel']):,} region-years from {data['panel']['geo'].nunique()} of the {data['regions']} EU "
         f"regions (NUTS 2), {data['panel']['year'].min()}-{data['panel']['year'].max()}.")
@@ -350,9 +367,11 @@ def write_objective_section(add) -> None:
     add("- **Societal objective.** Youth employment funding (European Social Fund Plus, Youth Guarantee) should reach "
         "the regions where young people have the hardest time finding work.")
     add("- **Stakeholder.** Regional and national policymakers who allocate that funding and plan training programmes.")
-    add("- **The one predictive question.** Can a region's youth unemployment rate in year t be predicted from its "
-        "digital adoption, economic and education indicators of year t-1, and does adding enterprise AI adoption and "
-        "digital labour demand improve that prediction?")
+    add(f"- **Research question (our wording; keep it as it is).** {RESEARCH_QUESTION}")
+    add(f"- **The one focused predictive question** (the brief asks for exactly one). {PREDICTIVE_QUESTION} It is "
+        "the research question made testable: it says what is predicted (the rate of year t), from what (the "
+        "indicators of year t-1) and how the contribution of AI adoption is measured (the same models with and "
+        "without it).")
     add("- **How the prediction is used.** Official regional figures arrive after the year has ended. A prediction "
         "one year ahead shows where to direct money and training before the official figure exists.")
     add("- **Consequences of errors.** Predicting too low means a region in trouble is missed; predicting too high "
@@ -506,7 +525,19 @@ def write_insights_section(add, data: dict, facts: dict) -> None:
     add("\n### 3.5 Insights, conclusions and recommendations (3 points)\n")
     add("*These are our reading of the numbers. Agree on them in the team before they go into the report.*\n")
     add("![Figure 15](figures/fig_15_map_prediction_2026.png)\n")
-    add("**Was the predictive goal achieved?** Answer both halves of the question:\n")
+    add("**Answer to our research question** (how do the indicators predict youth unemployment?):\n")
+    add(f"- Together they predict it well: without last year's youth rate, the best model "
+        f"({in_sentence(facts['structural_model'])}) is off by {facts['structural_rmse']:.2f} points and explains "
+        f"{100 * facts['structural_r2']:.0f}% of the differences between regions (R squared).")
+    add("- The groups of indicators contribute very unequally. Share of the model's predictive power (permutation "
+        "importance on the test years, table 22): "
+        + "; ".join(f"{name} {share:.0f}%" for name, share in facts["importance_by_group"].items()) + ".")
+    add("- **Economic indicators** carry the prediction, above all last year's total unemployment rate and the "
+        "employment rate. **Education** and **digital adoption** add little once those are known, and **AI "
+        f"adoption** adds nothing measurable (median change in the error {effect['median_change_test_rmse']:+.3f} "
+        "points). This is about prediction: it does not say that education or digital adoption are unimportant "
+        "for young people's jobs.")
+    add("\n**Was the predictive goal achieved?** Answer both halves of the predictive question:\n")
     add(f"- **Predicting one year ahead: yes, with a modest gain.** The preferred model is off by "
         f"{facts['model_rmse']:.2f} points against {facts['persistence_rmse']:.2f} for 'same as last year' "
         f"({percent_change(facts['model_rmse'], facts['persistence_rmse'])}; "

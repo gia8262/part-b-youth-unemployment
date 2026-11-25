@@ -13,9 +13,12 @@ Region boundaries for the maps come from GISCO (NUTS 2024, level 2):
 
 ## What the project does
 
-**Question.** Can a region's youth unemployment rate (age 15-29) in year t be predicted from its digital
-adoption, economic and education indicators observed in year t-1, and does adding enterprise AI adoption
-and digital labour demand improve that prediction?
+**Research question.** How do the levels of digital and AI adoption, together with economic and education
+indicators, predict youth unemployment in European regions?
+
+**Predictive question** (the research question made testable). Can a region's youth unemployment rate
+(age 15-29) in year t be predicted from its digital adoption, economic and education indicators observed in
+year t-1, and does adding enterprise AI adoption and digital labour demand improve that prediction?
 
 **Unit of observation.** NUTS 2 region x year, EU27 (244 regions, NUTS 2024).
 

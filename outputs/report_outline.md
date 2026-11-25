@@ -6,7 +6,7 @@ Limits from the brief: report of at most 5 pages (appendices and references do n
 
 ## 1. The project in seven sentences
 
-1. **Question.** Can we predict a region's youth unemployment rate (age 15-29) one year ahead from what we know about the region the year before, and do enterprise AI adoption and digital job ads improve that prediction?
+1. **Our research question.** *How do the levels of digital and AI adoption, together with economic and education indicators, predict youth unemployment in European regions?* To answer it we predict each region's youth unemployment rate (age 15-29) one year ahead from its indicators of the year before, and test whether enterprise AI adoption and digital job ads improve that prediction.
 2. **Data.** 23 Eurostat tables, combined into one table with a row per region and year: 2,147 region-years from 240 of the 244 EU regions (NUTS 2), 2016-2025.
 3. **The benchmark is hard to beat.** Youth unemployment changes slowly (correlation with the year before 0.96), so 'same as last year' is already off by only 2.96 percentage points (RMSE) on the test years 2024-2025.
 4. **Best model.** A random forest that also uses last year's youth rate is off by 2.58 points, an error 13% lower than the benchmark's, and explains 86% of the differences between regions (R squared). The gain is statistically significant.
@@ -69,7 +69,8 @@ Three figures and two small tables are the most that fit into five pages. Insert
 
 - **Societal objective.** Youth employment funding (European Social Fund Plus, Youth Guarantee) should reach the regions where young people have the hardest time finding work.
 - **Stakeholder.** Regional and national policymakers who allocate that funding and plan training programmes.
-- **The one predictive question.** Can a region's youth unemployment rate in year t be predicted from its digital adoption, economic and education indicators of year t-1, and does adding enterprise AI adoption and digital labour demand improve that prediction?
+- **Research question (our wording; keep it as it is).** How do the levels of digital and AI adoption, together with economic and education indicators, predict youth unemployment in European regions?
+- **The one focused predictive question** (the brief asks for exactly one). Can a region's youth unemployment rate in year t be predicted from its digital adoption, economic and education indicators observed in year t-1, and does adding enterprise AI adoption and digital labour demand improve that prediction? It is the research question made testable: it says what is predicted (the rate of year t), from what (the indicators of year t-1) and how the contribution of AI adoption is measured (the same models with and without it).
 - **How the prediction is used.** Official regional figures arrive after the year has ended. A prediction one year ahead shows where to direct money and training before the official figure exists.
 - **Consequences of errors.** Predicting too low means a region in trouble is missed; predicting too high moves money away from other regions. This is why we report both error directions and use RMSE, which punishes large misses.
 
@@ -159,7 +160,13 @@ MAE, R squared and the error on unseen regions are those of the version with las
 
 ![Figure 15](figures/fig_15_map_prediction_2026.png)
 
-**Was the predictive goal achieved?** Answer both halves of the question:
+**Answer to our research question** (how do the indicators predict youth unemployment?):
+
+- Together they predict it well: without last year's youth rate, the best model (random forest) is off by 2.60 points and explains 86% of the differences between regions (R squared).
+- The groups of indicators contribute very unequally. Share of the model's predictive power (permutation importance on the test years, table 22): economy and labour market 88%; country and year 5%; demography 3%; education 2%; digital adoption 1%.
+- **Economic indicators** carry the prediction, above all last year's total unemployment rate and the employment rate. **Education** and **digital adoption** add little once those are known, and **AI adoption** adds nothing measurable (median change in the error -0.001 points). This is about prediction: it does not say that education or digital adoption are unimportant for young people's jobs.
+
+**Was the predictive goal achieved?** Answer both halves of the predictive question:
 
 - **Predicting one year ahead: yes, with a modest gain.** The preferred model is off by 2.58 points against 2.96 for 'same as last year' (13% lower; statistically significant). Most of the predictive power is last year's unemployment itself.
 - **Do AI adoption and digital job ads improve it: no, not with today's data.** Median change in the error -0.001 points, significant in 0 of 10 model versions. This says the available figures do not help the prediction; it does not say that AI has no effect on young people's jobs.

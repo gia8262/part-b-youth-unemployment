@@ -48,9 +48,11 @@ from utils import (
     MAX_CARRY_FORWARD_YEARS,
     MIN_REGIONS_FOR_MEDIAN,
     MISSING_SHARE_LIMIT_PCT,
+    PREDICTIVE_QUESTION,
     PROCESSED_DATA_DIR,
     PULL_LOG_PATH,
     REPO_ROOT,
+    RESEARCH_QUESTION,
     STAGE1_TEST_YEARS,
     STAGE1_TRAIN_YEARS,
     STAGE1_VALIDATION_YEAR,
@@ -243,9 +245,9 @@ def write_question(add, data: dict) -> None:
     """Section 1: the predictive question, the stakeholder and the design."""
     panel1, panel2 = data["panel1"], data["panel2"]
     add("\n## 1. Question and design (objective and predictive goal)\n")
-    add("- **Predictive question:** can a region's youth unemployment rate in year t be predicted from its digital "
-        "adoption, economic and education indicators observed in year t-1, and does adding enterprise AI adoption "
-        "and digital labour demand improve that prediction?")
+    add(f"- **Research question (the team's wording):** {RESEARCH_QUESTION}")
+    add(f"- **Focused predictive question** (the brief asks for one; it is the research question made testable): "
+        f"{PREDICTIVE_QUESTION}")
     add("- **Unit of observation:** NUTS 2 region x year, EU27. **Target:** unemployment rate of people aged 15-29, "
         "% of the labour force of that age (Eurostat `lfst_r_lfu3rt`).")
     add("- **Stakeholder and use:** regional and national policymakers who allocate youth employment funding (ESF+, "

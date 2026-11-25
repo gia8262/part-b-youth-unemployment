@@ -39,6 +39,15 @@ PULL_LOG_PATH = RAW_DATA_DIR / "pull_log.csv"
 # --------------------------------------------------------------------------- #
 RANDOM_SEED = 42
 
+# The team's research question, in its own words, and the one focused predictive question
+# that the course brief asks for: the research question made testable (what is predicted,
+# from what, how far ahead, and how the contribution of AI adoption is measured).
+RESEARCH_QUESTION = ("How do the levels of digital and AI adoption, together with economic and education indicators, "
+                     "predict youth unemployment in European regions?")
+PREDICTIVE_QUESTION = ("Can a region's youth unemployment rate in year t be predicted from its digital adoption, "
+                       "economic and education indicators observed in year t-1, and does adding enterprise AI "
+                       "adoption and digital labour demand improve that prediction?")
+
 # Eurostat uses EL (not GR) for Greece.
 EU27_COUNTRY_CODES = [
     "AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "EL", "ES", "FI", "FR", "HR", "HU",
