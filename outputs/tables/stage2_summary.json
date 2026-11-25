@@ -16,102 +16,101 @@
     "model": "random_forest",
     "description": "Random forest, autoregressive, without AI and OJA features",
     "test": {
-      "rmse": 2.603076841006219,
-      "mae": 1.7606724390243975,
-      "r2": 0.8541499424518242
+      "rmse": 2.596380669318767,
+      "mae": 1.7563236585365918,
+      "r2": 0.854899348582987
     },
     "group_kfold": {
-      "rmse": 2.53382366563895,
-      "mae": 1.7582814356435674,
-      "r2": 0.8670940017758108,
-      "rmse_fold_sd": 0.27874731190100543
+      "rmse": 2.508881435350435,
+      "mae": 1.734907673267328,
+      "r2": 0.8696977000870664,
+      "rmse_fold_sd": 0.2730427636543904
     },
     "parameters": {
       "max_features": 0.5,
       "min_samples_leaf": 1
     },
-    "selection_sentence": "A model keeps the AI and OJA features only if they lower its test RMSE reliably, which is the case for 1 of the 10 model and specification combinations. Among the resulting 10 candidates the preferred Stage 2 model is random forest, autoregressive, without AI and OJA features (test RMSE 2.603 points): it has the lowest test RMSE by more than the tolerance of 0.05 points. The best candidate of another model family is LASSO, autoregressive, without AI and OJA features with 2.655, 0.052 points behind. Refitted with 10 other random seeds, the preferred forest has a test RMSE between 2.584 and 2.602. With each of them it stays ahead of the other family by more than the tolerance, but only just: the two families are close on this test set, and the forecast under each is compared below.",
+    "selection_sentence": "A model keeps the AI and OJA features only if they lower its test RMSE reliably, which is the case for 0 of the 10 model and specification combinations. Among the resulting 10 candidates the preferred Stage 2 model is random forest, autoregressive, without AI and OJA features (test RMSE 2.596 points): it has the lowest test RMSE by more than the tolerance of 0.05 points. The best candidate of another model family is LASSO, autoregressive, without AI and OJA features with 2.662, 0.065 points behind. Refitted with 10 other random seeds, the preferred forest has a test RMSE between 2.577 and 2.601. With each of them it stays ahead of the other family by more than the tolerance, but only just: the two families are close on this test set, and the forecast under each is compared below.",
     "runner_up": "LASSO, autoregressive, without AI and OJA features",
-    "runner_up_test_rmse": 2.654910724191399,
+    "runner_up_test_rmse": 2.6618582495261984,
     "forest_seed_spread": {
       "seeds": 10,
-      "min_rmse": 2.5844616560179032,
-      "max_rmse": 2.602080914538378,
-      "sd_rmse": 0.005782007934086065
+      "min_rmse": 2.5772309772832296,
+      "max_rmse": 2.601155054858249,
+      "sd_rmse": 0.0073968057152838575
     },
-    "test_rmse_vs_persistence_pct": -13.479891355643147
+    "test_rmse_vs_persistence_pct": -13.70245624223162
   },
   "ai_oja_effect": {
     "combinations": 10,
-    "test_rmse_lower": 7,
-    "test_rmse_unchanged": 2,
+    "test_rmse_lower": 8,
+    "test_rmse_unchanged": 1,
     "test_rmse_higher": 1,
-    "reliable_improvements": 1,
-    "mean_change_test_rmse": -0.016365236449298902,
-    "min_change_test_rmse": -0.09340552230726029,
-    "max_change_test_rmse": 0.0562005896701816,
-    "group_kfold_lower": 3,
-    "group_kfold_unchanged": 2,
-    "group_kfold_higher": 5,
-    "mean_change_group_kfold_rmse": -0.00019941315008722426
+    "reliable_improvements": 0,
+    "mean_change_test_rmse": 0.015349493293174189,
+    "min_change_test_rmse": -0.056199923578040156,
+    "max_change_test_rmse": 0.2859880130731476,
+    "group_kfold_lower": 2,
+    "group_kfold_unchanged": 1,
+    "group_kfold_higher": 7,
+    "mean_change_group_kfold_rmse": 0.0433984477484735
   },
   "forecast_2026": {
     "regions": 244,
     "structural_fallback_regions": 33,
     "fallback_regions_never_published": 4,
     "fallback_regions_latest_rate_before_2023": 26,
-    "mean": 12.500665778688525,
-    "median": 11.91917499999992,
-    "min": 4.685200000000075,
-    "max": 38.943650000000034,
-    "mean_predicted_change": -0.022109952606632236,
+    "mean": 12.491618442622952,
+    "median": 11.881549999999912,
+    "min": 4.683000000000069,
+    "max": 39.18504999999999,
+    "mean_predicted_change": -0.03234028436018576,
     "interval_coverage": 0.8,
-    "band_low_factor": 0.8241989223642472,
-    "band_high_factor": 1.2281685960770843,
+    "band_low_factor": 0.8227473939842819,
+    "band_high_factor": 1.2335506306806894,
     "band_coverage_by_level": {
       "lowest third": {
         "test_region_years": 69,
-        "proportional_band": 75.36231884057972,
+        "proportional_band": 76.81159420289855,
         "constant_width_band": 95.65217391304348
       },
       "middle third": {
-        "test_region_years": 68,
-        "proportional_band": 83.82352941176471,
-        "constant_width_band": 80.88235294117648
+        "test_region_years": 67,
+        "proportional_band": 82.08955223880598,
+        "constant_width_band": 80.59701492537313
       },
       "highest third": {
-        "test_region_years": 68,
-        "proportional_band": 79.41176470588235,
-        "constant_width_band": 61.76470588235294
+        "test_region_years": 69,
+        "proportional_band": 79.71014492753623,
+        "constant_width_band": 62.31884057971014
       }
     },
     "features_carried_forward": [
-      "GDP per inhabitant (log PPS)",
-      "R&D expenditure (% of GDP)"
+      "GDP per inhabitant (log PPS)"
     ],
-    "runner_up_cross_check_correlation": 0.9862929463799909,
-    "runner_up_cross_check_mean_abs_difference": 0.7555926220348526,
-    "runner_up_cross_check_max_abs_difference": 5.235492443877028,
-    "stage1_cross_check_correlation": 0.9937227273458916,
-    "stage1_cross_check_mean_abs_difference": 0.5836566272374746
+    "runner_up_cross_check_correlation": 0.9859841937227715,
+    "runner_up_cross_check_mean_abs_difference": 0.7561453218223623,
+    "runner_up_cross_check_max_abs_difference": 5.5549381454753295,
+    "stage1_cross_check_correlation": 0.9932950010574437,
+    "stage1_cross_check_mean_abs_difference": 0.6014916188338406
   },
   "error_direction": {
     "Random forest, autoregressive, without AI and OJA features": {
       "high_need_threshold_pct": 17.1,
       "n": 205,
-      "mean_error_bias": 0.010910487804840828,
-      "under_predicted_n": 91,
-      "under_predicted_pct": 44.390243902439025,
-      "mean_under_prediction": 1.9954642857142522,
-      "under_by_more_than_3_points": 19,
-      "largest_under_prediction": 9.189649999999773,
-      "over_predicted_n": 114,
-      "over_predicted_pct": 55.609756097560975,
-      "mean_over_prediction": 1.5732508771930223,
+      "mean_error_bias": 0.015509999999965022,
+      "under_predicted_n": 94,
+      "under_predicted_pct": 45.853658536585364,
+      "mean_under_prediction": 1.9320526595744372,
+      "under_by_more_than_3_points": 20,
+      "largest_under_prediction": 8.993299999999767,
+      "over_predicted_n": 111,
+      "over_predicted_pct": 54.146341463414636,
+      "mean_over_prediction": 1.6075081081081466,
       "over_by_more_than_3_points": 13,
-      "largest_over_prediction": 13.783599999999728,
-      "rmse_high_need_regions": 3.015326163933796,
-      "rmse_other_regions": 2.44720445516427,
+      "largest_over_prediction": 13.943799999999664,
+      "rmse_high_need_regions": 3.001429000861319,
+      "rmse_other_regions": 2.4434767425044486,
       "high_need_region_years": 52,
       "high_need_correctly_flagged": 40,
       "high_need_missed": 12,

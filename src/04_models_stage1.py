@@ -492,8 +492,6 @@ def robustness_checks(panel: pd.DataFrame, results: dict, preferred_by_specifica
         check_rows.append(run("drop COVID target years 2020-2021 from training", specification, model_key, panel,
                               numeric_features, training_filter=lambda rows: ~rows["year"].isin(COVID_TARGET_YEARS)))
         # (4) gradient boosting on imputed features vs on features with native missing values.
-        #     The second run uses no imputed value at all, so it is also free of the
-        #     look-ahead that interpolation between neighbouring years brings.
         check_rows.append(run("gradient boosting, imputed features", specification, "gradient_boosting", panel, numeric_features))
         check_rows.append(run("gradient boosting, native missing values (no imputation)", specification,
                               "gradient_boosting", panel_with_gaps, numeric_features))

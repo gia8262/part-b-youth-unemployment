@@ -145,8 +145,8 @@ including the NEET rate. It is used for descriptive figures only and is **not** 
 ## Rules the pipeline follows
 
 - **No leakage.** All predictors are observed in t-1. The NEET rate, same-year unemployment and the youth
-  unemployment ratio are never predictors; `02_build_panel.py` checks the panel columns for this, and the
-  lagged total unemployment rate is never interpolated from a later year.
+  unemployment ratio are never predictors; `02_build_panel.py` checks the panel columns for this. Imputed
+  values use only figures of the same or an earlier year, never a later one.
 - **No tuning on the test years.** In Stage 1 the tree models are tuned on 2023 and the LASSO penalty by
   cross-validation on 2016-2022; in Stage 2 everything is tuned by GroupKFold inside the 2024 training year.
 - **Same rows for every comparison.** Region-years without a published previous-year value are left out
@@ -159,9 +159,9 @@ including the NEET rate. It is used for descriptive figures only and is **not** 
 - **Missing values.** Region-years without a target are dropped. Features missing for more than 30% of
   region-years are reported first and dropped only by a recorded decision (broadband and two e-government
   definitions, see `FEATURE_DECISIONS` in `02_build_panel.py`), as was the optional household income feature.
-  Remaining gaps are imputed by interpolation within the region, then the country-year median (if at least
-  three regions of the country are published that year, otherwise the NUTS 1 or national value), then by
-  carrying the last value forward by at most two years; every imputed cell is logged.
+  Remaining gaps take the region's last published value if it is at most two years old (gaps are not
+  interpolated, which would use a later year), then the country-year median (if at least three regions of
+  the country are published that year, otherwise the NUTS 1 or national value); every imputed cell is logged.
 - **Stable forests.** Every reported random forest has 2,000 trees, to limit how much its test error varies
   with the random seed; `05_models_stage2.py` measures that variation for the preferred Stage 2 forest.
 - **Preferred model.** Lowest test RMSE; models within 0.05 points count as tied and the more interpretable
@@ -173,7 +173,7 @@ including the NEET rate. It is used for descriptive figures only and is **not** 
 
 The target is a survey estimate with reliability flags, several large countries publish digital and AI
 figures only at NUTS 1 or national level, AI adoption exists only since 2023 and only for enterprises with
-10 or more employees, and the models describe associations, not causes. Interpolated feature values use
-the following year's figure, and the preferred model is chosen on the test set, so its test error is
-slightly optimistic. The numbers behind each of these points are in sections 2, 3 and 7 of
+10 or more employees, and the models describe associations, not causes. The preferred model is chosen on
+the test set, so its test error is slightly optimistic. The numbers behind each of these points are in
+sections 2, 3 and 7 of
 [outputs/report_inputs.md](outputs/report_inputs.md).

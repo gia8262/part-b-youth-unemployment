@@ -52,7 +52,7 @@ EU27_COUNTRY_NAMES = {
 }
 
 # Features are observed in t-1 and the target in t, so pulls start one year before
-# the first feature year (2015) to give linear interpolation a left-hand neighbour.
+# the first feature year (2015), so that a gap in 2015 can take the value of 2014.
 FIRST_PULL_YEAR = 2014
 FIRST_FEATURE_YEAR = 2015
 LATEST_TARGET_YEAR = 2025                       # latest year with published unemployment rates
@@ -63,7 +63,7 @@ COVID_TARGET_YEARS = [2020, 2021]
 
 # Missing-value rules of the data preparation (02_build_panel.py).
 MISSING_SHARE_LIMIT_PCT = 30.0     # a feature missing for more than this share of region-years is flagged
-MAX_CARRY_FORWARD_YEARS = 2        # end-of-series rule (decision of 22 Nov 2026)
+MAX_CARRY_FORWARD_YEARS = 2        # a published value fills later gaps for at most this many years
 MIN_REGIONS_FOR_MEDIAN = 3         # a country-year median needs at least this many observed regions
 
 # Temporal split of Stage 1: fit, tune, test. The test years are never used for tuning.
@@ -189,7 +189,7 @@ def read_raw_dataset_long(dataset_code: str) -> pd.DataFrame:
 # --------------------------------------------------------------------------- #
 # Output helpers
 # --------------------------------------------------------------------------- #
-FLOAT_NOISE = 1e-9   # differences below this come from the order of floating-point operations
+TABLE_DECIMALS = 9   # far finer than any printed format, far coarser than floating-point noise
 
 
 def print_section(title: str) -> None:
@@ -202,14 +202,16 @@ def print_section(title: str) -> None:
 def save_table(table: pd.DataFrame, file_stem: str, index: bool = False, float_format: str = "%.3f") -> None:
     """Save a table to outputs/tables/ as both CSV and Markdown (same file stem).
 
-    A value that is zero up to floating-point noise is written as 0. Otherwise the same
-    result could appear as 0.000 in one run and as -0.000 in the next.
+    Numbers are rounded to TABLE_DECIMALS decimals before they are formatted. The sum over
+    the trees of a forest comes out a few 1e-15 apart from run to run (the order of the
+    additions depends on the threads). Without this step a value that sits exactly on a
+    rounding boundary could be printed as 12.344 in one run and 12.345 in the next, and a
+    zero as 0.000 or -0.000.
     """
     TABLES_DIR.mkdir(parents=True, exist_ok=True)
     table = table.copy()
     float_columns = table.select_dtypes("float").columns
-    is_noise = table[float_columns].abs() < FLOAT_NOISE
-    table[float_columns] = table[float_columns].mask(is_noise, 0.0)
+    table[float_columns] = table[float_columns].round(TABLE_DECIMALS) + 0.0   # + 0.0 turns -0.0 into 0.0
     table.to_csv(TABLES_DIR / f"{file_stem}.csv", index=index, float_format=float_format)
     markdown_text = table.to_markdown(index=index, floatfmt=float_format.replace("%", ""))
     (TABLES_DIR / f"{file_stem}.md").write_text(markdown_text + "\n", encoding="utf-8")

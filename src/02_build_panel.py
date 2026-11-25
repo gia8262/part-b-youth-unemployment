@@ -109,7 +109,6 @@ STAGE2_LABEL = f"stage 2 ({STAGE2_TARGET_YEARS[0]}-{STAGE2_TARGET_YEARS[-1]})"
 #                      otherwise NUTS 1, otherwise national, in every year
 #   Sources: 'select' picks one series; 'ratio' divides the sum of several series by a
 #   denominator (x100); 'quarterly_mean' averages four quarters; 'builder' names a function.
-#   interpolate=False switches off interpolation between neighbouring years (rule 6c).
 # --------------------------------------------------------------------------- #
 INDICATORS = [
     # ---- target and other unemployment series --------------------------------
@@ -121,10 +120,8 @@ INDICATORS = [
          select={"age": "Y15-24"}, fill="none",
          definition="Youth unemployment rate, age 15-24 (robustness check only)",
          unit="% of labour force 15-24"),
-    # Not interpolated: a gap in t-1 would be filled with the value of year t, and the
-    # total unemployment rate of the target year must never reach a predictor (rule 9).
     dict(name="unemp_rate_15_74", role="feature", group="economic", dataset="lfst_r_lfu3rt",
-         select={"age": "Y15-74"}, fill="structural", interpolate=False,
+         select={"age": "Y15-74"}, fill="structural",
          definition="Total unemployment rate, age 15-74 (enters lagged only)",
          unit="% of labour force 15-74"),
     # ---- digital adoption, households and individuals (ICT survey) ------------
@@ -346,7 +343,7 @@ def build_ai_source(datasets: dict) -> pd.DataFrame:
     regional_table = datasets["isoc_r_eb_ain2"][["geo", "year", "value", "flag", "geo_level"]]
     national_table = datasets["isoc_eb_ai"][["geo", "year", "value", "flag", "geo_level"]]
     # isoc_eb_ai also has a 2021 wave, two years before the regional table starts. It is
-    # left out so that no 2022 value is interpolated between a national and a regional figure.
+    # left out so that no 2022 value is filled in from a national figure of another survey wave.
     national_table = national_table[national_table["year"] >= STAGE2_FIRST_FEATURE_YEAR]
     regional_rows = regional_table[regional_table["geo_level"].isin(["NUTS2", "NUTS1"])]
     national_rows = national_table[national_table["geo_level"] == "national"]
@@ -474,8 +471,8 @@ def harmonise_indicator(indicator: dict, source: pd.DataFrame, lookup: pd.DataFr
             if indicator["fill"] == "structural":
                 # Fill only years in which the country publishes nothing at NUTS 2 and which
                 # lie before its first regional year (or the country never reports regionally).
-                # A gap year between two regional years is interpolated later (rule 6c);
-                # a gap after the last regional year is carried forward (end-of-series rule).
+                # A gap year after the first regional year is filled later with the region's
+                # own last value (rule 6c), not with the parent value.
                 if has_regional_value[year] or (regional_years and year > regional_years[0]):
                     continue
             for region in country_regions:
@@ -538,29 +535,36 @@ def derive_density(harmonised: dict, lookup: pd.DataFrame) -> pd.DataFrame:
 # --------------------------------------------------------------------------- #
 # Rule 6(c): imputation
 # --------------------------------------------------------------------------- #
-IMPUTATION_METHODS = ["interpolated", "country_year_median", "parent_value", "carried_forward"]
+IMPUTATION_METHODS = ["carried_forward_in_gap", "country_year_median", "parent_value", "carried_forward",
+                      "carried_forward_estimate"]
 
 
-def impute_feature_matrix(values: pd.DataFrame, parent_values: pd.DataFrame,
-                          interpolate: bool = True) -> tuple[pd.DataFrame, pd.DataFrame]:
+def impute_feature_matrix(values: pd.DataFrame, parent_values: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Impute one feature matrix (regions x years) and return (imputed values, method per cell).
 
     Order of the steps:
-      1. linear interpolation within the region between neighbouring observed years
-         (interior gaps only, never extrapolation; skipped if interpolate is False);
+      1. a gap inside the series of a region (between two published years) takes the
+         region's last published value, if that is at most MAX_CARRY_FORWARD_YEARS years
+         old. Gaps are not interpolated: an interpolated value of year t-1 would contain
+         the value of year t or later, which a forecaster does not have (decision of
+         25 November 2026);
       2. median of the values observed in the same country and year, if at least
          MIN_REGIONS_FOR_MEDIAN regions of the country are observed in that year;
       3. where only one or two regions of the country are observed in that year, the
          published value of the NUTS 1 or national parent instead (a median of one or two
          regions says little about the others);
-      4. end-of-series rule: carry the last value forward, at most MAX_CARRY_FORWARD_YEARS
-         years (for years that are not published yet anywhere in the country).
+      4. end of the series: the region's last published value again, at most
+         MAX_CARRY_FORWARD_YEARS years old (for years that are not published yet anywhere
+         in the country);
+      5. a cell that is still empty (no region of the country published that year and the
+         region's own value is too old) takes the published NUTS 1 or national value;
+      6. last resort, where that does not exist either (the year is not published at any
+         level yet): the latest value from the steps above, carried forward under the same
+         limit. Only here is a carried value an estimate rather than a published figure.
     """
     country_of_region = pd.Series([code[:2] for code in values.index], index=values.index)
-    method = pd.DataFrame("", index=values.index, columns=values.columns).astype(object)
-
-    filled = values.interpolate(method="linear", axis=1, limit_area="inside") if interpolate else values.copy()
-    method = method.mask(values.isna() & filled.notna(), "interpolated")
+    last_published_value = values.ffill(axis=1, limit=MAX_CARRY_FORWARD_YEARS)
+    inside_series = values.ffill(axis=1).notna() & values.bfill(axis=1).notna()   # a published year on both sides
 
     observed_by_country = values.groupby(country_of_region)
     regions_observed = observed_by_country.transform("count")
@@ -569,14 +573,20 @@ def impute_feature_matrix(values: pd.DataFrame, parent_values: pd.DataFrame,
     # no region is published at all (latest years), the region's own last value is the
     # better guess and step 4 applies.
     parent_if_few_regions = parent_values.where((regions_observed >= 1) & (regions_observed < MIN_REGIONS_FOR_MEDIAN))
-    for step_name, step_values in (("country_year_median", country_year_median), ("parent_value", parent_if_few_regions)):
+
+    filled = values.copy()
+    method = pd.DataFrame("", index=values.index, columns=values.columns).astype(object)
+    for step_name, step_values in (("carried_forward_in_gap", last_published_value.where(inside_series)),
+                                   ("country_year_median", country_year_median),
+                                   ("parent_value", parent_if_few_regions),
+                                   ("carried_forward", last_published_value),
+                                   ("parent_value", parent_values)):
         before_step = filled
         filled = before_step.fillna(step_values)
         method = method.mask(before_step.isna() & filled.notna(), step_name)
-
-    carried_forward = filled.ffill(axis=1, limit=MAX_CARRY_FORWARD_YEARS)
-    method = method.mask(filled.isna() & carried_forward.notna(), "carried_forward")
-    return carried_forward, method
+    completed = filled.ffill(axis=1, limit=MAX_CARRY_FORWARD_YEARS)
+    method = method.mask(filled.isna() & completed.notna(), "carried_forward_estimate")
+    return completed, method
 
 
 # --------------------------------------------------------------------------- #
@@ -789,8 +799,7 @@ def impute_all_features(harmonised: dict, kept_indicators: list[dict], derived_d
     imputation_summary_rows = []
     for indicator in kept_indicators:
         name = indicator["name"]
-        imputed_values, method = impute_feature_matrix(
-            harmonised[name]["values"], harmonised[name]["parent_values"], indicator.get("interpolate", True))
+        imputed_values, method = impute_feature_matrix(harmonised[name]["values"], harmonised[name]["parent_values"])
         harmonised[name]["values_imputed"] = imputed_values
         harmonised[name]["imputation_method"] = method
         # An imputed cell has no publication level of its own.
@@ -1108,7 +1117,7 @@ def main() -> None:
     print(f"  Kept: {len(stage1_indicators)} Stage 1 features + {len(stage2_only_indicators)} Stage 2 additions")
     save_missing_by_country(harmonised, stage1_indicators, stage1_rows)
 
-    print_section("RULE 6(c): IMPUTATION (interpolation, country-year median, parent value, carry forward)")
+    print_section("RULE 6(c): IMPUTATION (last published value, country-year median, parent value)")
     impute_all_features(harmonised, kept_indicators, derived_density_cells)
 
     print_section("RULES 7 TO 9: LOG TRANSFORMS, LAG-1 FEATURES, LEAKAGE CHECK")

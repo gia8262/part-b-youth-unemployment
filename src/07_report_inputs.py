@@ -2,7 +2,7 @@
 
 Reads
     data/raw/pull_log.csv
-    data/processed/panel_stage1.csv, panel_stage2.csv, imputation_log.csv
+    data/processed/panel_stage1.csv, panel_stage2.csv
     outputs/tables/tab_*.csv, stage1_summary.json, stage2_summary.json
     outputs/figures/captions.md
 
@@ -63,7 +63,7 @@ TABLE_NOTES = {
     "tab_05_missing_rule_30pct": ("Missing share per feature and the 30% rule", "Features that fail the rule and the decisions taken."),
     "tab_06_missing_by_country": ("Missing share (%) by country and feature before imputation", "Shows that gaps are concentrated in a few countries (missing at random given country)."),
     "tab_07_granularity_shares": ("Share of region-years per territorial level", "Numbers for the granularity limitation."),
-    "tab_08_imputation_summary": ("Imputed cells per feature and method", "Interpolation, country-year median, parent value, carry forward."),
+    "tab_08_imputation_summary": ("Imputed cells per feature and method", "Last published value, country-year median, parent value."),
     "tab_09_panel_row_counts": ("Rows left after each preparation step", "Quote these in the data preparation section."),
     "tab_10_target_flags": ("Eurostat flags on the target", "Low reliability (u) and break in series (b)."),
     "tab_11_sample_composition_by_country": ("Sample composition by country", "Regions, region-years, coverage and low-reliability share."),
@@ -124,20 +124,6 @@ def format_p_value(p_value: float) -> str:
 def interval_text(low: float, high: float) -> str:
     """'-0.55 to -0.07 (reliable)' or '-0.35 to +0.12 (not reliable)' for an RMSE difference to a reference."""
     return f"{low:+.2f} to {high:+.2f} ({'reliable' if high < 0 else 'not reliable'})"
-
-
-def interpolated_cells_in(rows: pd.DataFrame, imputation_log: pd.DataFrame) -> tuple[int, int]:
-    """Feature cells of these panel rows that were interpolated, and the rows they sit in.
-
-    A value of year t-1 that is interpolated lies between an earlier year and year t or
-    later, so it contains information the forecaster would not have had.
-    """
-    interpolated = imputation_log[imputation_log["method"] == "interpolated"].copy()
-    interpolated["year"] = interpolated["indicator_year"] + 1          # the target year the cell belongs to
-    is_feature = interpolated["indicator"].map(
-        lambda name: f"{name}_lag1" in rows.columns or f"log_{name}_lag1" in rows.columns)
-    cells = interpolated[is_feature].merge(rows[["geo", "year"]], on=["geo", "year"])
-    return len(cells), len(cells.drop_duplicates(["geo", "year"]))
 
 
 # --------------------------------------------------------------------------- #
@@ -243,18 +229,13 @@ def write_preparation(add, data: dict) -> None:
     add(f"- {len(kept)} features are kept: {int((kept['evaluated_on'] == 'stage 1 rows').sum())} structural features and "
         f"{int((kept['evaluated_on'] == 'stage 2 rows').sum())} Stage 2 additions. Highest missing shares among them before imputation: "
         + ", ".join(f"`{row.feature}` {row.missing_after_fill_pct:.1f}%" for row in kept.head(4).itertuples()) + ".")
-    add("- **Imputation order:** linear interpolation within the region between observed years; then the country-year median, "
-        f"if at least {MIN_REGIONS_FOR_MEDIAN} regions of the country are observed in that year, otherwise the published NUTS 1 or national value; "
-        f"then carrying the last value forward by at most {MAX_CARRY_FORWARD_YEARS} years for years not yet published (decision of 22 November 2026). "
-        f"{100 * (panel1['n_features_imputed'] > 0).mean():.1f}% of Stage 1 region-years have at least one imputed feature (table 8). "
-        "The lagged total unemployment rate is never interpolated, so that no value of the target year can reach a predictor.")
-    sample, test_rows = data["sample1"], data["sample1"][data["sample1"]["year"].isin(STAGE1_TEST_YEARS)]
-    sample_cells, sample_rows = interpolated_cells_in(sample, data["imputation_log"])
-    test_cells, test_rows_affected = interpolated_cells_in(test_rows, data["imputation_log"])
-    add(f"- **Look-ahead in interpolated values:** an interpolated value of year t-1 lies between an earlier year and year t or later. "
-        f"This affects {sample_cells} feature cells in {sample_rows} of the {len(sample):,} rows of the Stage 1 modelling sample "
-        f"({test_cells} cells in {test_rows_affected} of the {len(test_rows)} test rows). The robustness check with native missing values "
-        "(section 5) uses no imputed value at all and is therefore free of it.")
+    add(f"- **Imputation order:** a gap inside a region's series takes the region's last published value, if it is at most {MAX_CARRY_FORWARD_YEARS} years old; "
+        f"then the country-year median, if at least {MIN_REGIONS_FOR_MEDIAN} regions of the country are observed in that year, otherwise the published NUTS 1 or national value; "
+        f"then, for years not yet published, the last published value again (at most {MAX_CARRY_FORWARD_YEARS} years old). "
+        "The few cells still empty after that take the NUTS 1 or national value of the year or, where no level is published yet, the latest estimate. "
+        f"{100 * (panel1['n_features_imputed'] > 0).mean():.1f}% of Stage 1 region-years have at least one imputed feature (table 8).")
+    add("- **No look-ahead:** gaps are not interpolated between neighbouring years, because an interpolated value of year t-1 would contain "
+        "the value of year t or later. Every imputed value uses only figures of the same or an earlier year (decision of 25 November 2026).")
     add("- The mechanism behind the gaps is structural: a country does not report an indicator at NUTS 2 or reports it every second year, "
         "so values are missing at random given country (table 6 shows the concentration by country).")
     add("- **Leakage rules:** all predictors are observed in t-1. NEET, same-year unemployment and the unemployment ratio are not in the panels. "
@@ -491,15 +472,16 @@ def write_insights(add, data: dict) -> None:
     add(f"   Refitted and tested without the flagged values, the models stand at {drop_flagged.loc['structural', 'rmse_vs_persistence_pct']:+.1f}% (structural) and "
         f"{drop_flagged.loc['autoregressive', 'rmse_vs_persistence_pct']:+.1f}% (autoregressive) against a persistence RMSE of {drop_flagged['persistence_rmse_same_rows'].iloc[0]:.2f}.")
 
-    add("\n### Decisions taken (22 November 2026)\n")
-    add("- Dropped household broadband and both e-government indicators (fail the 30% rule) and the optional household income feature.")
-    add(f"- End-of-series gaps: carry the last published value forward by at most {MAX_CARRY_FORWARD_YEARS} years, flagged as imputed.")
+    add("\n### Decisions taken\n")
+    add("- 22 November 2026: dropped household broadband and both e-government indicators (fail the 30% rule) and the optional household income feature.")
+    add(f"- 22 November 2026: end-of-series gaps take the last published value, carried forward by at most {MAX_CARRY_FORWARD_YEARS} years and flagged as imputed.")
+    add("- 25 November 2026: gaps inside a series take the last published value as well, instead of the linear interpolation of the original plan, "
+        "so that no predictor contains information from a later year.")
     add("\n### Implementation choices that go beyond the original plan (to agree in the team)\n")
     add("- `isoc_r_cux_i` holds 'individuals who have never used a computer (2006-2017)'; there is no online job-search indicator at regional level, so none was included.")
     add("- Rows without a lagged target are left out of all model comparisons so that baselines and models use identical rows.")
-    add("- The granularity fill uses the parent value only for years before a country's first regional publication (or when it never publishes regionally); gaps between regional years are interpolated. AI adoption follows the planned rule (regional, else NUTS 1, else national, every year).")
+    add("- The granularity fill uses the parent value only for years before a country's first regional publication (or when it never publishes regionally); gaps between regional years take the region's last value. AI adoption follows the planned rule (regional, else NUTS 1, else national, every year).")
     add(f"- A country-year median is used only if at least {MIN_REGIONS_FOR_MEDIAN} regions of the country are published in that year; otherwise the region takes the published NUTS 1 or national value.")
-    add("- Interpolation between neighbouring years is kept as planned, although it uses the value of the following year; the numbers affected are in section 3. The alternative is to carry the last value forward for gaps inside a series as well.")
     add("- Population density is computed as population / area where Eurostat publishes no NUTS 2 value (including every region in the latest year). The land-area table `reg_area3` was added to the pull list for the two regions without any published density. Total population enters in logs.")
     add("- The lagged total unemployment rate is part of the structural specification, as planned; the robustness table shows the structural model without it.")
     add(f"- Standard errors of the linear regression are clustered by region instead of plain heteroscedasticity-robust errors, because a region appears in up to {len(STAGE1_TRAIN_YEARS) + 1} years of the fitting sample.")
@@ -564,7 +546,6 @@ def main() -> None:
         "panel1": panel1,
         "panel2": pd.read_csv(PROCESSED_DATA_DIR / "panel_stage2.csv"),
         "sample1": panel1.dropna(subset=[LAGGED_TARGET_COLUMN]),
-        "imputation_log": pd.read_csv(PROCESSED_DATA_DIR / "imputation_log.csv"),
         "stage1": json.loads((TABLES_DIR / "stage1_summary.json").read_text(encoding="utf-8")),
         "stage2": json.loads((TABLES_DIR / "stage2_summary.json").read_text(encoding="utf-8")),
         "rows_at": rows_at,

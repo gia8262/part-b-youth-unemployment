@@ -1,13 +1,13 @@
 specification,model,test_rmse_without,test_mae_without,test_r2_without,group_kfold_rmse_without,test_rmse_with,rmse_change_from_adding_ai_oja,test_rmse_direction,change_ci95_low,change_ci95_high,reliable_improvement,test_mae_with,test_r2_with,group_kfold_rmse_with,group_kfold_change,best_test_rmse_vs_persistence_pct,group_kfold_direction
 baseline,Baseline B1: persistence,3.009,1.897,0.805,2.956,,,,,,,,,,,,
 baseline,Baseline B2: country mean,4.865,3.282,0.490,5.088,,,,,,,,,,,,
-structural,Linear regression (OLS),2.936,2.201,0.814,2.663,2.870,-0.066,lower,-0.136,0.000,no,2.100,0.823,2.678,0.015,-4.597,higher
-structural,LASSO,2.680,1.939,0.845,2.653,2.677,-0.003,lower,-0.049,0.040,no,1.936,0.846,2.635,-0.018,-11.016,lower
-structural,Decision tree,3.695,2.641,0.706,3.705,3.695,0.000,unchanged,0.000,0.000,no,2.641,0.706,3.705,0.000,22.809,unchanged
-structural,Random forest,2.683,1.870,0.845,2.654,2.682,-0.001,lower,-0.039,0.046,no,1.890,0.845,2.661,0.007,-10.857,higher
-structural,Gradient boosting,2.911,2.019,0.818,2.830,2.882,-0.028,lower,-0.103,0.043,no,2.002,0.821,2.757,-0.073,-4.205,lower
-autoregressive,Linear regression (OLS),2.889,2.157,0.820,2.631,2.883,-0.006,lower,-0.035,0.020,no,2.133,0.821,2.650,0.019,-4.166,higher
-autoregressive,LASSO,2.655,1.863,0.848,2.573,2.633,-0.022,lower,-0.076,0.033,no,1.848,0.851,2.568,-0.005,-12.490,lower
+structural,Linear regression (OLS),2.907,2.179,0.818,2.700,2.851,-0.056,lower,-0.127,0.011,no,2.086,0.825,2.718,0.018,-5.243,higher
+structural,LASSO,2.691,1.949,0.844,2.662,2.686,-0.004,lower,-0.051,0.042,no,1.945,0.845,2.651,-0.010,-10.716,lower
+structural,Decision tree,3.409,2.393,0.750,3.349,3.695,0.286,higher,0.125,0.441,no,2.641,0.706,3.705,0.355,13.303,higher
+structural,Random forest,2.683,1.866,0.845,2.632,2.681,-0.002,lower,-0.039,0.041,no,1.883,0.845,2.643,0.011,-10.883,higher
+structural,Gradient boosting,2.938,2.002,0.814,2.714,2.909,-0.029,lower,-0.105,0.044,no,2.030,0.818,2.725,0.011,-3.305,higher
+autoregressive,Linear regression (OLS),2.861,2.127,0.824,2.657,2.857,-0.004,lower,-0.033,0.024,no,2.104,0.824,2.680,0.023,-5.035,higher
+autoregressive,LASSO,2.662,1.870,0.847,2.575,2.641,-0.021,lower,-0.075,0.033,no,1.855,0.850,2.568,-0.007,-12.223,lower
 autoregressive,Decision tree,3.299,2.300,0.766,3.432,3.299,0.000,unchanged,0.000,0.000,no,2.300,0.766,3.432,0.000,9.658,unchanged
-autoregressive,Random forest,2.603,1.761,0.854,2.534,2.659,0.056,higher,-0.036,0.171,no,1.810,0.848,2.585,0.051,-13.480,higher
-autoregressive,Gradient boosting,3.003,2.048,0.806,2.628,2.910,-0.093,lower,-0.147,-0.037,yes,1.984,0.818,2.631,0.003,-3.281,higher
+autoregressive,Random forest,2.596,1.756,0.855,2.509,2.593,-0.003,lower,-0.025,0.021,no,1.770,0.855,2.538,0.029,-13.805,higher
+autoregressive,Gradient boosting,2.897,2.011,0.819,2.552,2.883,-0.014,lower,-0.092,0.063,no,1.975,0.821,2.556,0.004,-4.166,higher

@@ -1,50 +1,50 @@
 specification,term,coefficient,clustered_se,t,p_value,ci_low,ci_high,label,effect_of_1sd,n,r2,adj_r2,breusch_pagan_p,regions_clustered
-structural,const,-300.7834,105.9892,-2.8379,0.0049,-509.5757,-91.9910,Constant,,1698,0.9354,0.9335,0.0000,240
-structural,hh_internet_access_lag1,0.0219,0.0344,0.6370,0.5248,-0.0459,0.0898,Households with internet access,0.1873,1698,0.9354,0.9335,0.0000,240
-structural,internet_daily_use_lag1,0.0239,0.0377,0.6349,0.5261,-0.0504,0.0983,Daily internet users,0.2932,1698,0.9354,0.9335,0.0000,240
-structural,internet_use_last_3m_lag1,-0.0983,0.0546,-1.7998,0.0732,-0.2059,0.0093,"Internet users, last 3 months",-0.9964,1698,0.9354,0.9335,0.0000,240
-structural,internet_banking_lag1,-0.0460,0.0206,-2.2335,0.0264,-0.0866,-0.0054,Internet banking users,-1.0209,1698,0.9354,0.9335,0.0000,240
-structural,social_network_use_lag1,0.0297,0.0208,1.4307,0.1538,-0.0112,0.0707,Social network users,0.3517,1698,0.9354,0.9335,0.0000,240
-structural,online_purchase_12m_lag1,-0.0036,0.0253,-0.1422,0.8871,-0.0534,0.0462,"Online shoppers, last 12 months",-0.0681,1698,0.9354,0.9335,0.0000,240
-structural,log_gdp_pps_per_inhabitant_lag1,-1.1056,0.8272,-1.3366,0.1826,-2.7351,0.5239,GDP per inhabitant (log PPS),-0.4375,1698,0.9354,0.9335,0.0000,240
-structural,employment_rate_20_64_lag1,-0.1899,0.0426,-4.4586,0.0000,-0.2738,-0.1060,Employment rate 20-64,-1.6046,1698,0.9354,0.9335,0.0000,240
-structural,unemp_rate_15_74_lag1,1.1710,0.0812,14.4252,0.0000,1.0111,1.3309,Total unemployment rate 15-74,6.8467,1698,0.9354,0.9335,0.0000,240
-structural,emp_share_info_comm_lag1,0.0852,0.1678,0.5075,0.6122,-0.2454,0.4158,Employment share: information and communication,0.1550,1698,0.9354,0.9335,0.0000,240
-structural,emp_share_industry_lag1,0.0203,0.0316,0.6408,0.5223,-0.0421,0.0826,Employment share: industry,0.1573,1698,0.9354,0.9335,0.0000,240
-structural,emp_share_high_tech_lag1,-0.1408,0.1133,-1.2425,0.2153,-0.3639,0.0824,Employment share: high-tech sectors,-0.3111,1698,0.9354,0.9335,0.0000,240
-structural,emp_share_knowledge_services_lag1,0.0754,0.0487,1.5489,0.1227,-0.0205,0.1713,Employment share: knowledge-intensive services,0.6836,1698,0.9354,0.9335,0.0000,240
-structural,rd_expenditure_pct_gdp_lag1,0.1639,0.0914,1.7923,0.0743,-0.0162,0.3440,R&D expenditure (% of GDP),0.2000,1698,0.9354,0.9335,0.0000,240
-structural,youth_population_share_lag1,-0.3120,0.1018,-3.0657,0.0024,-0.5126,-0.1115,Population share aged 15-29,-0.6263,1698,0.9354,0.9335,0.0000,240
-structural,log_population_total_lag1,-0.6675,0.2188,-3.0508,0.0025,-1.0984,-0.2365,Population (log),-0.5537,1698,0.9354,0.9335,0.0000,240
-structural,log_population_density_lag1,0.2270,0.2215,1.0250,0.3064,-0.2093,0.6633,Population density (log),0.2761,1698,0.9354,0.9335,0.0000,240
-structural,tertiary_attainment_25_64_lag1,0.0290,0.0569,0.5104,0.6103,-0.0831,0.1411,Tertiary attainment 25-64,0.2915,1698,0.9354,0.9335,0.0000,240
-structural,tertiary_attainment_25_34_lag1,-0.0164,0.0464,-0.3530,0.7244,-0.1078,0.0750,Tertiary attainment 25-34,-0.1787,1698,0.9354,0.9335,0.0000,240
-structural,early_leavers_18_24_lag1,0.0645,0.0443,1.4569,0.1464,-0.0227,0.1518,Early leavers from education 18-24,0.3307,1698,0.9354,0.9335,0.0000,240
-structural,adult_learning_25_64_lag1,0.0288,0.0352,0.8164,0.4151,-0.0406,0.0982,Adult learning participation 25-64,0.2158,1698,0.9354,0.9335,0.0000,240
-structural,year,0.1701,0.0525,3.2382,0.0014,0.0666,0.2736,Year,0.3909,1698,0.9354,0.9335,0.0000,240
-structural,covid_flag,1.8921,0.1887,10.0244,0.0000,1.5203,2.2639,COVID year (2020-2021),0.7982,1698,0.9354,0.9335,0.0000,240
-autoregressive,const,-173.8933,68.6099,-2.5345,0.0119,-309.0507,-38.7360,Constant,,1698,0.9490,0.9475,0.0000,240
-autoregressive,hh_internet_access_lag1,0.0115,0.0253,0.4528,0.6511,-0.0384,0.0614,Households with internet access,0.0980,1698,0.9490,0.9475,0.0000,240
-autoregressive,internet_daily_use_lag1,0.0190,0.0305,0.6227,0.5341,-0.0410,0.0790,Daily internet users,0.2323,1698,0.9490,0.9475,0.0000,240
-autoregressive,internet_use_last_3m_lag1,-0.0530,0.0419,-1.2667,0.2065,-0.1355,0.0294,"Internet users, last 3 months",-0.5377,1698,0.9490,0.9475,0.0000,240
-autoregressive,internet_banking_lag1,-0.0335,0.0153,-2.1840,0.0299,-0.0637,-0.0033,Internet banking users,-0.7436,1698,0.9490,0.9475,0.0000,240
-autoregressive,social_network_use_lag1,0.0250,0.0149,1.6791,0.0944,-0.0043,0.0543,Social network users,0.2955,1698,0.9490,0.9475,0.0000,240
-autoregressive,online_purchase_12m_lag1,-0.0094,0.0175,-0.5363,0.5922,-0.0438,0.0250,"Online shoppers, last 12 months",-0.1776,1698,0.9490,0.9475,0.0000,240
-autoregressive,log_gdp_pps_per_inhabitant_lag1,-0.4903,0.5222,-0.9390,0.3487,-1.5189,0.5383,GDP per inhabitant (log PPS),-0.1940,1698,0.9490,0.9475,0.0000,240
-autoregressive,employment_rate_20_64_lag1,-0.0905,0.0300,-3.0146,0.0029,-0.1496,-0.0314,Employment rate 20-64,-0.7648,1698,0.9490,0.9475,0.0000,240
-autoregressive,unemp_rate_15_74_lag1,0.3556,0.0787,4.5210,0.0000,0.2007,0.5106,Total unemployment rate 15-74,2.0793,1698,0.9490,0.9475,0.0000,240
-autoregressive,emp_share_info_comm_lag1,0.1551,0.1116,1.3904,0.1657,-0.0647,0.3750,Employment share: information and communication,0.2822,1698,0.9490,0.9475,0.0000,240
-autoregressive,emp_share_industry_lag1,-0.0037,0.0156,-0.2354,0.8141,-0.0345,0.0271,Employment share: industry,-0.0286,1698,0.9490,0.9475,0.0000,240
-autoregressive,emp_share_high_tech_lag1,-0.0830,0.0710,-1.1683,0.2439,-0.2229,0.0569,Employment share: high-tech sectors,-0.1834,1698,0.9490,0.9475,0.0000,240
-autoregressive,emp_share_knowledge_services_lag1,0.0095,0.0292,0.3248,0.7457,-0.0481,0.0671,Employment share: knowledge-intensive services,0.0860,1698,0.9490,0.9475,0.0000,240
-autoregressive,rd_expenditure_pct_gdp_lag1,0.0887,0.0580,1.5299,0.1274,-0.0255,0.2029,R&D expenditure (% of GDP),0.1082,1698,0.9490,0.9475,0.0000,240
-autoregressive,youth_population_share_lag1,-0.1168,0.0530,-2.2018,0.0286,-0.2212,-0.0123,Population share aged 15-29,-0.2344,1698,0.9490,0.9475,0.0000,240
-autoregressive,log_population_total_lag1,-0.3549,0.1150,-3.0867,0.0023,-0.5813,-0.1284,Population (log),-0.2944,1698,0.9490,0.9475,0.0000,240
-autoregressive,log_population_density_lag1,0.1898,0.1085,1.7502,0.0814,-0.0238,0.4035,Population density (log),0.2309,1698,0.9490,0.9475,0.0000,240
-autoregressive,tertiary_attainment_25_64_lag1,-0.0011,0.0438,-0.0251,0.9800,-0.0874,0.0852,Tertiary attainment 25-64,-0.0110,1698,0.9490,0.9475,0.0000,240
-autoregressive,tertiary_attainment_25_34_lag1,-0.0183,0.0329,-0.5570,0.5781,-0.0830,0.0464,Tertiary attainment 25-34,-0.1996,1698,0.9490,0.9475,0.0000,240
-autoregressive,early_leavers_18_24_lag1,0.0411,0.0314,1.3079,0.1922,-0.0208,0.1030,Early leavers from education 18-24,0.2106,1698,0.9490,0.9475,0.0000,240
-autoregressive,adult_learning_25_64_lag1,0.0741,0.0235,3.1537,0.0018,0.0278,0.1204,Adult learning participation 25-64,0.5562,1698,0.9490,0.9475,0.0000,240
-autoregressive,year,0.0966,0.0333,2.8977,0.0041,0.0309,0.1623,Year,0.2219,1698,0.9490,0.9475,0.0000,240
-autoregressive,covid_flag,1.8892,0.1704,11.0893,0.0000,1.5536,2.2248,COVID year (2020-2021),0.7970,1698,0.9490,0.9475,0.0000,240
-autoregressive,youth_unemp_rate_15_29_lag1,0.5845,0.0465,12.5602,0.0000,0.4928,0.6762,Youth unemployment rate 15-29 (t-1),6.4011,1698,0.9490,0.9475,0.0000,240
+structural,const,-284.1573,105.4768,-2.6940,0.0076,-491.9403,-76.3743,Constant,,1698,0.9354,0.9335,0.0000,240
+structural,hh_internet_access_lag1,0.0196,0.0338,0.5795,0.5628,-0.0470,0.0861,Households with internet access,0.1673,1698,0.9354,0.9335,0.0000,240
+structural,internet_daily_use_lag1,0.0261,0.0376,0.6943,0.4882,-0.0479,0.1001,Daily internet users,0.3198,1698,0.9354,0.9335,0.0000,240
+structural,internet_use_last_3m_lag1,-0.1002,0.0539,-1.8573,0.0645,-0.2065,0.0061,"Internet users, last 3 months",-1.0157,1698,0.9354,0.9335,0.0000,240
+structural,internet_banking_lag1,-0.0437,0.0202,-2.1602,0.0318,-0.0835,-0.0038,Internet banking users,-0.9690,1698,0.9354,0.9335,0.0000,240
+structural,social_network_use_lag1,0.0277,0.0204,1.3553,0.1766,-0.0125,0.0679,Social network users,0.3284,1698,0.9354,0.9335,0.0000,240
+structural,online_purchase_12m_lag1,-0.0008,0.0252,-0.0334,0.9734,-0.0505,0.0488,"Online shoppers, last 12 months",-0.0160,1698,0.9354,0.9335,0.0000,240
+structural,log_gdp_pps_per_inhabitant_lag1,-1.0697,0.8198,-1.3048,0.1932,-2.6848,0.5453,GDP per inhabitant (log PPS),-0.4233,1698,0.9354,0.9335,0.0000,240
+structural,employment_rate_20_64_lag1,-0.1908,0.0424,-4.4975,0.0000,-0.2743,-0.1072,Employment rate 20-64,-1.6121,1698,0.9354,0.9335,0.0000,240
+structural,unemp_rate_15_74_lag1,1.1745,0.0805,14.5909,0.0000,1.0160,1.3331,Total unemployment rate 15-74,6.8673,1698,0.9354,0.9335,0.0000,240
+structural,emp_share_info_comm_lag1,0.0604,0.1640,0.3680,0.7132,-0.2627,0.3834,Employment share: information and communication,0.1097,1698,0.9354,0.9335,0.0000,240
+structural,emp_share_industry_lag1,0.0220,0.0314,0.6989,0.4853,-0.0399,0.0839,Employment share: industry,0.1702,1698,0.9354,0.9335,0.0000,240
+structural,emp_share_high_tech_lag1,-0.1340,0.1112,-1.2047,0.2295,-0.3530,0.0851,Employment share: high-tech sectors,-0.2958,1698,0.9354,0.9335,0.0000,240
+structural,emp_share_knowledge_services_lag1,0.0761,0.0485,1.5709,0.1175,-0.0193,0.1716,Employment share: knowledge-intensive services,0.6900,1698,0.9354,0.9335,0.0000,240
+structural,rd_expenditure_pct_gdp_lag1,0.1952,0.0956,2.0421,0.0422,0.0069,0.3835,R&D expenditure (% of GDP),0.2337,1698,0.9354,0.9335,0.0000,240
+structural,youth_population_share_lag1,-0.3142,0.1021,-3.0767,0.0023,-0.5154,-0.1130,Population share aged 15-29,-0.6307,1698,0.9354,0.9335,0.0000,240
+structural,log_population_total_lag1,-0.6661,0.2188,-3.0448,0.0026,-1.0970,-0.2351,Population (log),-0.5525,1698,0.9354,0.9335,0.0000,240
+structural,log_population_density_lag1,0.2314,0.2203,1.0506,0.2945,-0.2025,0.6654,Population density (log),0.2815,1698,0.9354,0.9335,0.0000,240
+structural,tertiary_attainment_25_64_lag1,0.0319,0.0559,0.5704,0.5690,-0.0783,0.1421,Tertiary attainment 25-64,0.3202,1698,0.9354,0.9335,0.0000,240
+structural,tertiary_attainment_25_34_lag1,-0.0178,0.0467,-0.3814,0.7033,-0.1098,0.0742,Tertiary attainment 25-34,-0.1943,1698,0.9354,0.9335,0.0000,240
+structural,early_leavers_18_24_lag1,0.0651,0.0440,1.4772,0.1409,-0.0217,0.1518,Early leavers from education 18-24,0.3347,1698,0.9354,0.9335,0.0000,240
+structural,adult_learning_25_64_lag1,0.0267,0.0350,0.7630,0.4462,-0.0423,0.0957,Adult learning participation 25-64,0.2005,1698,0.9354,0.9335,0.0000,240
+structural,year,0.1617,0.0522,3.0975,0.0022,0.0589,0.2645,Year,0.3715,1698,0.9354,0.9335,0.0000,240
+structural,covid_flag,1.8733,0.1898,9.8687,0.0000,1.4994,2.2473,COVID year (2020-2021),0.7903,1698,0.9354,0.9335,0.0000,240
+autoregressive,const,-161.0320,69.4993,-2.3170,0.0213,-297.9414,-24.1227,Constant,,1698,0.9490,0.9474,0.0000,240
+autoregressive,hh_internet_access_lag1,0.0104,0.0246,0.4237,0.6722,-0.0381,0.0589,Households with internet access,0.0891,1698,0.9490,0.9474,0.0000,240
+autoregressive,internet_daily_use_lag1,0.0207,0.0308,0.6742,0.5008,-0.0399,0.0813,Daily internet users,0.2543,1698,0.9490,0.9474,0.0000,240
+autoregressive,internet_use_last_3m_lag1,-0.0564,0.0415,-1.3593,0.1753,-0.1382,0.0253,"Internet users, last 3 months",-0.5718,1698,0.9490,0.9474,0.0000,240
+autoregressive,internet_banking_lag1,-0.0316,0.0152,-2.0755,0.0390,-0.0616,-0.0016,Internet banking users,-0.7010,1698,0.9490,0.9474,0.0000,240
+autoregressive,social_network_use_lag1,0.0236,0.0145,1.6247,0.1055,-0.0050,0.0521,Social network users,0.2796,1698,0.9490,0.9474,0.0000,240
+autoregressive,online_purchase_12m_lag1,-0.0066,0.0175,-0.3793,0.7048,-0.0410,0.0278,"Online shoppers, last 12 months",-0.1254,1698,0.9490,0.9474,0.0000,240
+autoregressive,log_gdp_pps_per_inhabitant_lag1,-0.4612,0.5137,-0.8977,0.3703,-1.4732,0.5509,GDP per inhabitant (log PPS),-0.1825,1698,0.9490,0.9474,0.0000,240
+autoregressive,employment_rate_20_64_lag1,-0.0913,0.0299,-3.0488,0.0026,-0.1503,-0.0323,Employment rate 20-64,-0.7715,1698,0.9490,0.9474,0.0000,240
+autoregressive,unemp_rate_15_74_lag1,0.3603,0.0787,4.5768,0.0000,0.2052,0.5153,Total unemployment rate 15-74,2.1064,1698,0.9490,0.9474,0.0000,240
+autoregressive,emp_share_info_comm_lag1,0.1312,0.1111,1.1812,0.2387,-0.0876,0.3501,Employment share: information and communication,0.2386,1698,0.9490,0.9474,0.0000,240
+autoregressive,emp_share_industry_lag1,-0.0019,0.0158,-0.1174,0.9067,-0.0329,0.0292,Employment share: industry,-0.0143,1698,0.9490,0.9474,0.0000,240
+autoregressive,emp_share_high_tech_lag1,-0.0750,0.0704,-1.0650,0.2880,-0.2138,0.0637,Employment share: high-tech sectors,-0.1656,1698,0.9490,0.9474,0.0000,240
+autoregressive,emp_share_knowledge_services_lag1,0.0117,0.0297,0.3949,0.6933,-0.0467,0.0702,Employment share: knowledge-intensive services,0.1062,1698,0.9490,0.9474,0.0000,240
+autoregressive,rd_expenditure_pct_gdp_lag1,0.1242,0.0675,1.8388,0.0672,-0.0089,0.2573,R&D expenditure (% of GDP),0.1487,1698,0.9490,0.9474,0.0000,240
+autoregressive,youth_population_share_lag1,-0.1185,0.0532,-2.2284,0.0268,-0.2233,-0.0137,Population share aged 15-29,-0.2379,1698,0.9490,0.9474,0.0000,240
+autoregressive,log_population_total_lag1,-0.3545,0.1144,-3.0999,0.0022,-0.5798,-0.1292,Population (log),-0.2941,1698,0.9490,0.9474,0.0000,240
+autoregressive,log_population_density_lag1,0.1950,0.1068,1.8258,0.0691,-0.0154,0.4053,Population density (log),0.2372,1698,0.9490,0.9474,0.0000,240
+autoregressive,tertiary_attainment_25_64_lag1,-0.0001,0.0425,-0.0027,0.9978,-0.0839,0.0837,Tertiary attainment 25-64,-0.0012,1698,0.9490,0.9474,0.0000,240
+autoregressive,tertiary_attainment_25_34_lag1,-0.0201,0.0330,-0.6078,0.5439,-0.0850,0.0449,Tertiary attainment 25-34,-0.2187,1698,0.9490,0.9474,0.0000,240
+autoregressive,early_leavers_18_24_lag1,0.0397,0.0312,1.2711,0.2049,-0.0218,0.1011,Early leavers from education 18-24,0.2041,1698,0.9490,0.9474,0.0000,240
+autoregressive,adult_learning_25_64_lag1,0.0712,0.0235,3.0340,0.0027,0.0250,0.1174,Adult learning participation 25-64,0.5340,1698,0.9490,0.9474,0.0000,240
+autoregressive,year,0.0901,0.0337,2.6704,0.0081,0.0236,0.1565,Year,0.2070,1698,0.9490,0.9474,0.0000,240
+autoregressive,covid_flag,1.8741,0.1705,10.9911,0.0000,1.5382,2.2100,COVID year (2020-2021),0.7906,1698,0.9490,0.9474,0.0000,240
+autoregressive,youth_unemp_rate_15_29_lag1,0.5833,0.0469,12.4326,0.0000,0.4909,0.6758,Youth unemployment rate 15-29 (t-1),6.3884,1698,0.9490,0.9474,0.0000,240

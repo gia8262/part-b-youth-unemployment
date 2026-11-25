@@ -1,21 +1,21 @@
 specification,feature_set,model,grid_points,tuned_parameters,tuning_group_kfold_rmse_2024
-structural,without AI and OJA features,Linear regression (OLS),1,none (no hyperparameter),2.814
-structural,without AI and OJA features,LASSO,30,"{""alpha"": 0.02807}",2.651
-structural,without AI and OJA features,Decision tree,15,"{""max_depth"": 2, ""min_samples_leaf"": 10}",3.381
-structural,without AI and OJA features,Random forest,9,"{""max_features"": 0.5, ""min_samples_leaf"": 1}",2.900
-structural,without AI and OJA features,Gradient boosting,32,"{""l2_regularization"": 0.0, ""learning_rate"": 0.1, ""max_iter"": 300, ""max_leaf_nodes"": 8, ""min_samples_leaf"": 10}",2.885
-structural,with AI and OJA features,Linear regression (OLS),1,none (no hyperparameter),2.853
-structural,with AI and OJA features,LASSO,30,"{""alpha"": 0.02126}",2.657
+structural,without AI and OJA features,Linear regression (OLS),1,none (no hyperparameter),2.811
+structural,without AI and OJA features,LASSO,30,"{""alpha"": 0.02807}",2.653
+structural,without AI and OJA features,Decision tree,15,"{""max_depth"": 3, ""min_samples_leaf"": 10}",3.380
+structural,without AI and OJA features,Random forest,9,"{""max_features"": 0.5, ""min_samples_leaf"": 1}",2.864
+structural,without AI and OJA features,Gradient boosting,32,"{""l2_regularization"": 1.0, ""learning_rate"": 0.1, ""max_iter"": 300, ""max_leaf_nodes"": 8, ""min_samples_leaf"": 10}",2.841
+structural,with AI and OJA features,Linear regression (OLS),1,none (no hyperparameter),2.847
+structural,with AI and OJA features,LASSO,30,"{""alpha"": 0.02126}",2.655
 structural,with AI and OJA features,Decision tree,15,"{""max_depth"": 2, ""min_samples_leaf"": 10}",3.381
-structural,with AI and OJA features,Random forest,9,"{""max_features"": 0.5, ""min_samples_leaf"": 1}",2.920
-structural,with AI and OJA features,Gradient boosting,32,"{""l2_regularization"": 1.0, ""learning_rate"": 0.1, ""max_iter"": 300, ""max_leaf_nodes"": 8, ""min_samples_leaf"": 10}",2.894
-autoregressive,without AI and OJA features,Linear regression (OLS),1,none (no hyperparameter),2.854
-autoregressive,without AI and OJA features,LASSO,30,"{""alpha"": 0.11265}",2.604
+structural,with AI and OJA features,Random forest,9,"{""max_features"": 0.5, ""min_samples_leaf"": 1}",2.874
+structural,with AI and OJA features,Gradient boosting,32,"{""l2_regularization"": 0.0, ""learning_rate"": 0.1, ""max_iter"": 300, ""max_leaf_nodes"": 8, ""min_samples_leaf"": 10}",2.859
+autoregressive,without AI and OJA features,Linear regression (OLS),1,none (no hyperparameter),2.847
+autoregressive,without AI and OJA features,LASSO,30,"{""alpha"": 0.11265}",2.598
 autoregressive,without AI and OJA features,Decision tree,15,"{""max_depth"": 3, ""min_samples_leaf"": 20}",3.411
-autoregressive,without AI and OJA features,Random forest,9,"{""max_features"": 0.5, ""min_samples_leaf"": 1}",2.786
-autoregressive,without AI and OJA features,Gradient boosting,32,"{""l2_regularization"": 1.0, ""learning_rate"": 0.1, ""max_iter"": 300, ""max_leaf_nodes"": 8, ""min_samples_leaf"": 10}",2.681
-autoregressive,with AI and OJA features,Linear regression (OLS),1,none (no hyperparameter),2.905
-autoregressive,with AI and OJA features,LASSO,30,"{""alpha"": 0.14874}",2.610
+autoregressive,without AI and OJA features,Random forest,9,"{""max_features"": 0.5, ""min_samples_leaf"": 1}",2.764
+autoregressive,without AI and OJA features,Gradient boosting,32,"{""l2_regularization"": 1.0, ""learning_rate"": 0.1, ""max_iter"": 300, ""max_leaf_nodes"": 8, ""min_samples_leaf"": 10}",2.610
+autoregressive,with AI and OJA features,Linear regression (OLS),1,none (no hyperparameter),2.894
+autoregressive,with AI and OJA features,LASSO,30,"{""alpha"": 0.14874}",2.601
 autoregressive,with AI and OJA features,Decision tree,15,"{""max_depth"": 3, ""min_samples_leaf"": 20}",3.411
-autoregressive,with AI and OJA features,Random forest,9,"{""max_features"": 0.3, ""min_samples_leaf"": 1}",2.807
-autoregressive,with AI and OJA features,Gradient boosting,32,"{""l2_regularization"": 1.0, ""learning_rate"": 0.1, ""max_iter"": 300, ""max_leaf_nodes"": 8, ""min_samples_leaf"": 10}",2.661
+autoregressive,with AI and OJA features,Random forest,9,"{""max_features"": 0.5, ""min_samples_leaf"": 1}",2.777
+autoregressive,with AI and OJA features,Gradient boosting,32,"{""l2_regularization"": 1.0, ""learning_rate"": 0.1, ""max_iter"": 300, ""max_leaf_nodes"": 8, ""min_samples_leaf"": 10}",2.663
