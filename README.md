@@ -36,7 +36,8 @@ two baselines (last year's value; country mean) in two specifications: *structur
 *autoregressive* (structural plus last year's youth unemployment rate). RMSE is the primary metric.
 
 Start with **[outputs/report_outline.md](outputs/report_outline.md)** when writing the report or the deck:
-it says what to write in each section, which figure and table goes where, and what the results mean.
+a short guide to how the analysis was made, the data in numbers, the results, and every figure with what
+it shows and how to use it.
 Every number, table and figure with its caption is collected in
 **[outputs/report_inputs.md](outputs/report_inputs.md)**. The dataset is described in
 [data/README.md](data/README.md).
