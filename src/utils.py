@@ -261,6 +261,16 @@ def read_summary(file_stem: str) -> dict:
     return json.loads(require_output(TABLES_DIR / f"{file_stem}.json").read_text(encoding="utf-8"))
 
 
+def model_tables_used(data_dictionary: pd.DataFrame) -> int:
+    """Number of Eurostat tables behind the target and the predictors, read from the data dictionary."""
+    in_models = data_dictionary[data_dictionary["role"].str.startswith(("target", "predictor"))]
+    codes = set()
+    for source in in_models["source_code"].dropna():
+        codes.update(code for code in str(source).replace("(", " ").replace(")", " ").replace(",", " ")
+                     .replace("/", " ").replace(":", " ").split() if "_" in code)
+    return len(codes)
+
+
 def as_markdown(table: pd.DataFrame, digits: int = 2) -> str:
     """A table as Markdown text, numbers with 'digits' decimals."""
     return table.to_markdown(index=False, floatfmt=f".{digits}f")

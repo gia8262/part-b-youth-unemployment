@@ -25,7 +25,6 @@ Run from the repository root:  python src/07_report_inputs.py
 
 from __future__ import annotations
 
-import re
 from datetime import datetime
 
 import pandas as pd
@@ -39,6 +38,7 @@ from modelling import (
     SMALL_POPULATION_THRESHOLD,
     TIE_TOLERANCE,
     VIF_THRESHOLD,
+    lowest_rate_in_high_need_group,
 )
 from utils import (
     AI_GRANULARITY_COLUMN,
@@ -66,6 +66,7 @@ from utils import (
     format_parameters,
     in_sentence,
     join_names,
+    model_tables_used,
     read_summary,
     read_table,
     require_output,
@@ -171,6 +172,10 @@ TABLE_NOTES = {
     "tab_34_forecast_2026_by_region": (
         "Forward prediction for 2026 by region",
         "The stakeholder-facing output, sorted from highest to lowest predicted rate; regions without a prediction last."),
+    "tab_35_stage1_indicator_groups": (
+        "The research question group by group",
+        "How each group of indicators predicts on its own (a model that sees only that group), the direction of "
+        "its correlations with the target, and the error of the full model without it."),
 }
 
 # Existing analyses that were consulted (the course brief asks for them to be disclosed).
@@ -202,15 +207,6 @@ def interval_text(low: float, high: float) -> str:
     """'-0.55 to -0.07 (significant)' or '-0.35 to +0.12 (not significant)' for an RMSE difference
     to a reference; significant means that the 95% bootstrap interval lies below zero."""
     return f"{low:+.2f} to {high:+.2f} ({'significant' if high < 0 else 'not significant'})"
-
-
-def model_tables_used(data_dictionary: pd.DataFrame) -> int:
-    """Number of Eurostat tables behind the target and the predictors (from the data dictionary)."""
-    in_models = data_dictionary[data_dictionary["role"].str.startswith(("target", "predictor"))]
-    codes = set()
-    for source in in_models["source_code"].dropna():
-        codes.update(re.findall(r"[a-z]+_[a-z0-9_]+", source))
-    return len(codes)
 
 
 # --------------------------------------------------------------------------- #
@@ -283,11 +279,15 @@ def write_data(add, data: dict) -> None:
 
     missing = panel_summary["target_missing"]["stage 1"]
     top_countries = list(missing["missing_by_country"].items())[:3]
+    not_withheld = missing["missing"] - missing["missing_withheld_low_reliability"]
     add(f"- **The target is not missing at random:** of the {missing['grid_region_years']:,} possible region-years, "
-        f"{missing['missing']} have no published rate. Eurostat withheld {missing['missing_withheld_low_reliability']} "
-        "of them because too few unemployed young people were in the survey sample (flag u without a value). They "
-        "are concentrated in " + join_names([f"{country} ({count})" for country, count in top_countries])
-        + f", and their median total unemployment rate is {missing['total_unemployment_median_missing_rows']:.1f}% "
+        f"{missing['missing']} have no published rate, most of them in "
+        + join_names([f"{country} ({count})" for country, count in top_countries])
+        + f". Eurostat withheld {missing['missing_withheld_low_reliability']} of the {missing['missing']} because too "
+        f"few unemployed young people were in the survey sample (flag u without a value); the other {not_withheld} "
+        "have no figure for other reasons, mainly regions that did not exist under their current borders in the "
+        f"first years. The median total unemployment rate of the rows without a rate is "
+        f"{missing['total_unemployment_median_missing_rows']:.1f}% "
         f"against {missing['total_unemployment_median_published_rows']:.1f}% in the published rows. The gap depends "
         "on the value itself (small regions with low unemployment), so the sample over-represents regions with "
         f"higher unemployment and the results describe regions with a publishable rate. "
@@ -318,7 +318,8 @@ def write_data(add, data: dict) -> None:
         f"For enterprise AI adoption only **{ai['NUTS2_pct']:.1f}%** of the {len(panel2)} Stage 2 region-years have "
         f"a regional figure; {ai['NUTS1_pct']:.1f}% use a NUTS 1 and {ai['national_pct']:.1f}% a national figure "
         f"(table 2 lists the countries). In {shift['regions_changing_level']} of the {shift['regions_in_both_years']} "
-        "regions present in both Stage 2 years the level of the AI adoption figure changes from one year to the next "
+        "regions that are in the modelling sample in both Stage 2 years the level of the AI adoption figure changes "
+        "from one year to the next "
         f"({shift['countries_changing_level']}), which adds noise to the comparison with and without AI.")
     never_regional = panel2.groupby(["geo", "region_name"])[f"{ict_column}_granularity"].agg(
         lambda levels: (levels == "imputed").all())
@@ -351,8 +352,9 @@ def write_data(add, data: dict) -> None:
                 f"break-in-series flag and lies {abs(series_break['mean_change_points']):.0f} points "
                 f"{'above' if series_break['mean_change_points'] > 0 else 'below'} the previous one "
                 f"({series_break['mean_change_in_sd']:+.1f} standard deviations of the indicator). It enters only the "
-                f"2026 prediction of the {series_break['regions']} regions of {series_break['country_name']}, which "
-                "therefore rests on a figure that is not comparable with earlier years.")
+                f"2026 predictions for {series_break['country_name']} ({series_break['regions']} regions carry the "
+                "figure directly; a region without its own value takes their median), which therefore rest on a "
+                "figure that is not comparable with earlier years.")
 
 
 def write_publication_lag(add, data: dict) -> None:
@@ -412,12 +414,16 @@ def write_preparation(add, data: dict) -> None:
         "of a country is a poor stand-in for it, so it is only carried forward from the region's own series. A row "
         "without it is dropped (see the row counts above) and a region without it gets no 2026 prediction.")
     withheld_features = sorted(gaps["by_feature"].items(), key=lambda item: item[1]["withheld_cells"], reverse=True)
+    listed = [(feature, counts) for feature, counts in withheld_features[:4] if counts["withheld_cells"] > 0]
+    listed_withheld = sum(counts["withheld_cells"] for _, counts in listed)
     withheld_text = join_names([f"{in_sentence(feature_label(feature))} ({counts['withheld_cells']} of "
-                                f"{counts['imputed_cells']} gaps)" for feature, counts in withheld_features[:4]
-                                if counts["withheld_cells"] > 0])
+                                f"{counts['imputed_cells']} gaps)" for feature, counts in listed])
     add(f"- **Why feature values are missing:** {gaps['withheld_cells']:,} of the {gaps['imputed_cells']:,} filled "
         f"cells ({gaps['withheld_pct_of_imputed']:.0f}%) are regional estimates that Eurostat withheld because the "
-        f"sample was too small: {withheld_text}. These are not missing at random (the estimate is small). The other "
+        f"sample was too small: {withheld_text}"
+        + (f", and {gaps['withheld_cells'] - listed_withheld} cells in other indicators" if gaps["withheld_cells"] > listed_withheld else "")
+        + ". (Gap counts are on the rows of the panel; table 5 is evaluated one step earlier and can show one row "
+        "more.) These are not missing at random (the estimate is small). The other "
         "gaps are indicators that a country reports every second year or, in some years, not at regional level; "
         "they are missing at random given country and year (table 6). The robustness check with native missing "
         "values (table 27) shows whether the filling matters for the prediction.")
@@ -425,8 +431,9 @@ def write_preparation(add, data: dict) -> None:
     add("- **Leakage rules:** all predictors are observed in t-1. NEET, same-year unemployment and the unemployment "
         "ratio are not in the panels. The lagged target is used only in the autoregressive specification and is "
         f"never imputed. Checked on the values: all {lag_check['feature_cells_compared']:,} feature cells of the "
-        "Stage 1 panel equal the region's own value of the year before "
-        f"({lag_check['feature_cells_differing']} differ).")
+        f"Stage 1 panel hold the value assigned to the region for year t-1 "
+        f"({gaps['feature_cells'] - gaps['imputed_cells']:,} published, {gaps['imputed_cells']:,} filled in); none "
+        f"holds a value of year t or later ({lag_check['feature_cells_differing']} differ).")
     density = data["granularity"].loc[("stage 1", "log_population_density_lag1")]
     add(f"- **Population density** is not published for {density['derived_pct']:.1f}% of Stage 1 region-years and "
         "for no region in the latest year; there it is computed as population / area, with the area implied by the "
@@ -453,9 +460,12 @@ def write_descriptives(add, data: dict) -> None:
         f"{target.std():.1f}, range {target.min():.1f}% to {target.max():.1f}%; "
         f"{facts['share_above_very_high_rate_pct']:.1f}% of region-years above {facts['very_high_rate_pct']:.0f}%.")
     thinnest_year = int(by_year.loc[by_year["region_years"].idxmin(), "year"])
+    regions_by_year = by_year.set_index("year")["region_years"]
     add(f"- Median by year: {by_year['median_youth_unemp_rate'].iloc[0]:.1f}% in {int(by_year['year'].iloc[0])}, "
         f"{by_year['median_youth_unemp_rate'].iloc[-1]:.1f}% in {int(by_year['year'].iloc[-1])}; published regions "
-        f"fall from {int(by_year['region_years'].iloc[0])} to {int(by_year['region_years'].min())} in {thinnest_year}.")
+        f"fall from {int(regions_by_year[thinnest_year - 1])} in {thinnest_year - 1} to "
+        f"{int(regions_by_year[thinnest_year])} in {thinnest_year} ({int(regions_by_year.iloc[0])} in "
+        f"{int(regions_by_year.index[0])}).")
     add(f"- **Persistence:** the correlation between the rate in t and in t-1 is {facts['persistence_correlation']:.3f}; "
         f"predicting 'no change' has an RMSE of {facts['no_change_rmse']:.2f} points over all years. "
         f"{facts['variance_share_between_regions_pct']:.1f}% of the variance of the target lies between regions and "
@@ -586,13 +596,39 @@ def write_stage1_linear_models(add, data: dict) -> None:
             + f". Digital features together: {digital_share:.1f}% of the summed importance.")
 
 
+def write_indicator_groups(add, data: dict) -> None:
+    """Section 5, fourth part: the research question group by group (table 35)."""
+    groups, alone = data["indicator_groups"], data["stage2"]["ai_indicators_alone"]
+    first = groups.iloc[0]
+    add("- **The research question group by group (table 35).** For each group of indicators: the test error of a "
+        f"model that sees only that group ({in_sentence(first['model'])}; linear regression in brackets), the "
+        "direction of its correlations with the target, and the error of the full structural model without it. "
+        f"For comparison: persistence {first['persistence_test_rmse']:.2f}, country mean "
+        f"{first['country_mean_test_rmse']:.2f}, full structural model {first['full_structural_test_rmse']:.2f}.")
+    for row in groups.itertuples():
+        without = ("" if pd.isna(row.without_group_test_rmse) else
+                   f"; full model without this group {row.without_group_test_rmse:.2f} "
+                   f"({row.rmse_rise_without_group:+.2f})")
+        add(f"  - {row.indicator_group.capitalize()} ({row.indicators} indicators): alone RMSE {row.alone_test_rmse:.2f}, "
+            f"R squared {row.alone_test_r2:.2f} (linear regression {row.alone_linear_test_rmse:.2f}, "
+            f"{row.alone_linear_test_r2:.2f}); correlations with the target {row.correlation_with_target_min:+.2f} to "
+            f"{row.correlation_with_target_max:+.2f}, {row.indicators_with_negative_correlation} negative{without}.")
+    add(f"  - Enterprise AI adoption and the ICT job-ad share alone (Stage 2 sample, test year {STAGE2_TEST_YEAR}, "
+        f"{in_sentence(alone['model'])}): RMSE {alone['alone_test_rmse']:.2f}, R squared {alone['alone_test_r2']:.2f} "
+        f"(linear regression {alone['alone_linear_test_rmse']:.2f}, {alone['alone_linear_test_r2']:.2f}); correlation "
+        f"with the target {alone['correlation_ai_adoption']:+.2f} and {alone['correlation_ict_job_ads']:+.2f}.")
+    add("  - Reading: a group can predict on its own and still add nothing to the full model, when the other "
+        "indicators carry the same information. 'Alone' answers how the levels of a group predict youth "
+        "unemployment; 'without' answers what the group adds to the others.")
+
+
 def error_direction_sentence(label: str, entry: dict) -> str:
     """One bullet on both error directions of a model, with the confusion-matrix terms."""
     return (f"{label}: mean error {entry['mean_error_bias']:+.2f} (positive = predicts too low); under-predicted "
             f"{entry['under_predicted_pct']:.0f}% of region-years; under by more than {LARGE_ERROR_THRESHOLD:.0f} "
             f"points: {entry[LARGE_UNDER_COLUMN]}, over by more than {LARGE_ERROR_THRESHOLD:.0f} points: "
             f"{entry[LARGE_OVER_COLUMN]}. Of the {entry['high_need_region_years']} region-years with the highest "
-            f"quarter of actual rates (at least {entry['high_need_threshold_pct']:.1f}%), "
+            f"quarter of actual rates (at least {lowest_rate_in_high_need_group(entry['high_need_threshold_pct']):.1f}%), "
             f"{entry['high_need_correctly_flagged']} are predicted above that level, {entry['high_need_missed']} are "
             f"missed, and there are {entry['false_alarms']} false alarms (recall {entry['recall_pct']:.0f}%, precision "
             f"{entry['precision_pct']:.0f}%); among the {entry['high_need_region_years']} highest predictions, "
@@ -686,12 +722,13 @@ def write_stage2_comparison(add, data: dict) -> None:
     on_test_year = stage2["stage1_model_on_test_year"]
     add(f"- **Why the forecast comes from the model fitted on the two latest years:** on the same "
         f"{on_test_year['regions']} regions of {STAGE2_TEST_YEAR}, the Stage 1 model ({on_test_year['stage1_model']}, "
-        f"fitted on ten years) has an RMSE of {on_test_year['stage1_rmse']:.2f} and a mean error of "
+        f"fitted on {FIT_SPAN}) has an RMSE of {on_test_year['stage1_rmse']:.2f} and a mean error of "
         f"{on_test_year['stage1_mean_error']:+.2f} points; the preferred Stage 2 model (fitted on {STAGE2_TRAIN_YEAR} "
         f"only) has {on_test_year['stage2_rmse']:.2f} and {on_test_year['stage2_mean_error']:+.2f}. The 95% interval "
         "of the difference in RMSE is "
         f"{interval_text(on_test_year['rmse_difference_ci95_low'], on_test_year['rmse_difference_ci95_high'])}, "
-        "but the ten-year model still carries the falling trend of the earlier years and predicts too low on average.")
+        f"but the model fitted on {FIT_SPAN} still carries the falling trend of those years and predicts too low "
+        "on average.")
 
 
 def write_forecast(add, data: dict) -> None:
@@ -713,8 +750,9 @@ def write_forecast(add, data: dict) -> None:
             "certain than the others.")
     coverage, by_flag = info["band_coverage_by_level"], info["band_coverage_by_flag"]
     add(f"  - The band in the table runs from {100 * (info['band_low_factor'] - 1):+.0f}% to "
-        f"{100 * (info['band_high_factor'] - 1):+.0f}% of the predicted rate: that range contained "
-        f"{int(info['interval_coverage'] * 100)}% of the model's {STAGE2_TEST_YEAR} test values. It is proportional "
+        f"{100 * (info['band_high_factor'] - 1):+.0f}% of the predicted rate: it was set as the range that contains "
+        f"{int(info['interval_coverage'] * 100)}% of the model's {STAGE2_TEST_YEAR} test values, so it has not been "
+        "checked on another year. It is proportional "
         "because errors grow with the level: by third of the predicted rate it covers "
         + ", ".join(f"{values['proportional_band']:.0f}% ({group})" for group, values in coverage.items())
         + " of the test values, where a band of constant width would cover "
@@ -770,10 +808,11 @@ def write_insights(add, data: dict) -> None:
     if no_material_gain:
         add("3. **Enterprise AI adoption and digital labour demand do not materially improve the prediction with the "
             f"data available today.** The median change in test RMSE is {effect['median_change_test_rmse']:+.3f} "
-            f"points and it is significant in {effect['significant_improvements']} of {effect['combinations']} cases. "
-            f"A likely reason is measurement: AI adoption is published by region for only {ai_share:.0f}% of the "
-            f"{stage2['sample_rows']} region-years of the modelling sample, covers two years, and almost doubles "
-            "between them (section 2).")
+            f"points and it is a significant improvement in {effect['significant_improvements']} of "
+            f"{effect['combinations']} cases. A likely reason is measurement: AI adoption is published by region for "
+            f"only {ai_share:.0f}% of the {stage2['sample_rows']} region-years of the modelling sample, covers two "
+            f"years, and rises from {stage2['ai_adoption_shift']['mean_train']:.1f}% to "
+            f"{stage2['ai_adoption_shift']['mean_test']:.1f}% between them (section 2).")
     else:
         add("3. **Enterprise AI adoption and digital labour demand improve the prediction** significantly in "
             f"{effect['significant_improvements']} of {effect['combinations']} cases (median change in test RMSE "
@@ -786,7 +825,8 @@ def write_insights(add, data: dict) -> None:
         f"predicts {level} on average ({model_errors['mean_error_bias']:+.2f} points; the target changed by "
         f"{stage1['mean_yearly_change_fit_years']:+.2f} points a year in the fitting years and by "
         f"{stage1['mean_yearly_change_test_years']:+.2f} in the test years). With a fixed line at "
-        f"{model_errors['high_need_threshold_pct']:.1f}% it places {model_errors['high_need_correctly_flagged']} of "
+        f"{lowest_rate_in_high_need_group(model_errors['high_need_threshold_pct']):.1f}% it places "
+        f"{model_errors['high_need_correctly_flagged']} of "
         f"the {model_errors['high_need_region_years']} high-need region-years above the line with "
         f"{model_errors['false_alarms']} false alarms (recall {model_errors['recall_pct']:.0f}%, precision "
         f"{model_errors['precision_pct']:.0f}%); persistence places {persistence_errors['high_need_correctly_flagged']} "
@@ -990,6 +1030,7 @@ def load_inputs() -> dict:
         "robustness": read_table("tab_27_stage1_robustness"),
         "predictions1": read_table("tab_28_stage1_test_predictions"),
         "comparison2": read_table("tab_29_stage2_model_comparison"),
+        "indicator_groups": read_table("tab_35_stage1_indicator_groups"),
         "importance2": read_table("tab_31_stage2_permutation_importance"),
         "sensitivity2": read_table("tab_32_stage2_sensitivity_without_country"),
         "forecast": read_table("tab_34_forecast_2026_by_region"),
@@ -1008,6 +1049,7 @@ def main() -> None:
     write_descriptives(add, data)
     write_stage1_comparison(add, data)
     write_stage1_linear_models(add, data)
+    write_indicator_groups(add, data)
     write_stage1_errors(add, data)
     write_stage2_comparison(add, data)
     write_forecast(add, data)
@@ -1016,8 +1058,9 @@ def main() -> None:
     write_explanations(add, data)
     tables_written, figures_written = write_tables_and_figures(add)
 
-    REPORT_INPUTS_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"saved {REPORT_INPUTS_PATH.relative_to(REPO_ROOT)}: {len(lines)} lines, {tables_written} tables, "
+    report_text = "\n".join(lines) + "\n"
+    REPORT_INPUTS_PATH.write_text(report_text, encoding="utf-8")
+    print(f"saved {REPORT_INPUTS_PATH.relative_to(REPO_ROOT)}: {report_text.count(chr(10))} lines, {tables_written} tables, "
           f"{figures_written} figures")
 
 

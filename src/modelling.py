@@ -17,6 +17,7 @@ Random seed 42 everywhere.
 
 from __future__ import annotations
 
+import math
 import warnings
 
 import numpy as np
@@ -190,6 +191,15 @@ def error_direction_row(label: str, actual: np.ndarray, predicted: np.ndarray, h
         "precision_pct": 100 * correctly_flagged / max(int(flagged.sum()), 1),
         "high_need_among_top_predictions": int(is_high_need[highest_predictions].sum()),
     }
+
+
+def lowest_rate_in_high_need_group(threshold: float) -> float:
+    """The smallest published rate that counts as high need, for use in a sentence.
+
+    The threshold is a quantile such as 17.025, and rates are published with one decimal,
+    so the group starts at 17.1%: writing 'at least 17.0%' would include rates that are not in it.
+    """
+    return math.ceil(round(threshold * 10, 6)) / 10
 
 
 def rank_by_importance(importance_table: pd.DataFrame) -> pd.DataFrame:

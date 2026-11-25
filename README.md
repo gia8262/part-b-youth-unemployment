@@ -88,8 +88,9 @@ src/
   01_download_eurostat.py   inspect dimensions, pull filtered data with flags, log every pull
   02_build_panel.py         long format, NUTS harmonisation, granularity fill, missing values, lags
   03_descriptives.py        sample composition, descriptive statistics, outliers, correlations, figures
-  04_models_stage1.py       baselines, five models, two specifications, importance, errors, robustness
-  05_models_stage2.py       with vs without AI and job-ad features, 2026 forward prediction
+  04_models_stage1.py       baselines, five models, two specifications, each group of indicators on its
+                            own, importance, errors, robustness
+  05_models_stage2.py       with vs without AI and job-ad features, the two alone, 2026 forward prediction
   06_figures_maps.py        maps of test errors and of the 2026 prediction
   07_report_inputs.py       collects all numbers, tables and captions into outputs/report_inputs.md
   08_report_outline.py      short guide for the report and the deck: outputs/report_outline.md

@@ -40,6 +40,8 @@ Writes (outputs/tables/, CSV and Markdown unless stated)
     tab_26_stage1_ten_largest_errors      with region names and possible reasons
     tab_27_stage1_robustness              robustness checks (appendix), each with a bootstrap interval
     tab_28_stage1_test_predictions        test-set predictions of every model (input of the residual map)
+    tab_35_stage1_indicator_groups        the research question group by group: how each group of indicators
+                                          predicts on its own, in which direction, and what is lost without it
     stage1_summary.json                   preferred models and headline numbers
 
 Writes (outputs/figures/)
@@ -88,6 +90,7 @@ from modelling import (
     error_direction_row,
     fit_and_predict,
     group_kfold_metrics,
+    lowest_rate_in_high_need_group,
     persistence_prediction,
     rank_by_importance,
     regression_metrics,
@@ -102,7 +105,10 @@ from utils import (
     COLOR_TEXT,
     COLOR_TEXT_MUTED,
     COVID_TARGET_YEARS,
+    DEMOGRAPHIC_FEATURES,
     DIGITAL_FEATURES,
+    ECONOMIC_FEATURES,
+    EDUCATION_FEATURES,
     FEATURE_GROUP,
     LAGGED_TARGET_COLUMN,
     PROCESSED_DATA_DIR,
@@ -158,6 +164,10 @@ CHECK_MAIN_RUN = "main run"
 CHECK_TEST_RELIABLE = "main run, test rows without the low-reliability flag"
 CHECK_TEST_FLAGGED = "main run, test rows with the low-reliability flag"
 CHECK_DROP_FLAGGED = "drop low-reliability (u) rows from training and test"
+
+# The groups of indicators named in the research question (demography is the fourth group in the data).
+INDICATOR_GROUPS = {"economy and labour market": ECONOMIC_FEATURES, "education": EDUCATION_FEATURES,
+                    "digital adoption": DIGITAL_FEATURES, "demography": DEMOGRAPHIC_FEATURES}
 
 # Region attributes used to describe the largest errors (geographic facts, NUTS 2024 codes).
 CAPITAL_REGIONS = {
@@ -1126,6 +1136,7 @@ def caption_predicted_vs_actual(test_rows: pd.DataFrame, error_direction: pd.Dat
         attributes = attributes.str.replace(pattern, group_name, regex=True)
     reason_counts = attributes.value_counts()
     high_need_n = int(main_row["high_need_region_years"])
+    high_need_line = lowest_rate_in_high_need_group(high_need_threshold)
     write_caption(
         "fig_11_stage1_predicted_vs_actual",
         "Predicted vs actual youth unemployment on the test years, preferred model",
@@ -1141,8 +1152,8 @@ def caption_predicted_vs_actual(test_rows: pd.DataFrame, error_direction: pd.Dat
         {int(main_row[LARGE_OVER_COLUMN])} over-predictions exceed {LARGE_ERROR_THRESHOLD:.0f} points
         (persistence: {int(persistence_row[LARGE_UNDER_COLUMN])} and
         {int(persistence_row[LARGE_OVER_COLUMN])}). For the quarter of region-years with the highest
-        actual rates (at least {high_need_threshold:.1f}%), the RMSE is {main_row['rmse_high_need_regions']:.2f}
-        points against {main_row['rmse_other_regions']:.2f} elsewhere. With a fixed line at {high_need_threshold:.1f}%
+        actual rates (at least {high_need_line:.1f}%), the RMSE is {main_row['rmse_high_need_regions']:.2f}
+        points against {main_row['rmse_other_regions']:.2f} elsewhere. With a fixed line at {high_need_line:.1f}%
         the model places {int(main_row['high_need_correctly_flagged'])} of these {high_need_n} above the line,
         misses {int(main_row['high_need_missed'])} and raises {int(main_row['false_alarms'])} false alarms
         (persistence: {int(persistence_row['high_need_correctly_flagged'])},
@@ -1182,6 +1193,55 @@ def reliability_split(robustness: pd.DataFrame, specification: str) -> dict:
                    "ci95_high": float(part.loc[check, "rmse_minus_persistence_ci95_high"])}
             for name, check in (("all_test_rows", CHECK_MAIN_RUN), ("without_low_reliability_flag", CHECK_TEST_RELIABLE),
                                 ("with_low_reliability_flag", CHECK_TEST_FLAGGED))}
+
+
+def indicator_group_table(rows: dict, results: dict, baselines: dict, model_key: str) -> pd.DataFrame:
+    """The research question group by group: how do the levels of each group of indicators predict the target?
+
+    Three views per group, all on the fitting and test rows of the main comparison:
+      alone      a model that sees only the indicators of this group: no other indicator, no
+                 country, no year. Its error says how well the group predicts by itself;
+      direction  the range of the correlations of its indicators with the target, and how many
+                 are negative (a higher value goes with lower youth unemployment);
+      without    the structural specification with this group left out. The rise in error says
+                 what the group adds to the others; a group can predict well alone and still add
+                 nothing, if the other indicators carry the same information.
+    The 'alone' view is given for the preferred structural model with its tuned settings (no
+    re-tuning) and for a linear regression, which is the easier one to explain.
+    """
+    fit_rows, test_rows = rows["train_validation"], rows["test"]
+    actual = test_rows[TARGET_COLUMN]
+    parameters = results["structural"][model_key]["parameters"]
+    full_rmse = results["structural"][model_key]["test"]["rmse"]
+    fit_and_test_rows = pd.concat([fit_rows, test_rows])
+
+    def error_alone(features: list[str], key: str) -> dict:
+        _, prediction = fit_and_predict(key, parameters if key == model_key else {}, features, [],
+                                        fit_rows, test_rows, TARGET_COLUMN)
+        return regression_metrics(actual, prediction)
+
+    table_rows = []
+    for group, features in [*INDICATOR_GROUPS.items(), ("all four groups together", STRUCTURAL_FEATURES)]:
+        preferred, linear = error_alone(features, model_key), error_alone(features, "ols")
+        correlations = fit_and_test_rows[features].corrwith(fit_and_test_rows[TARGET_COLUMN])
+        row = {"indicator_group": group, "indicators": len(features),
+               "alone_test_rmse": preferred["rmse"], "alone_test_r2": preferred["r2"],
+               "alone_linear_test_rmse": linear["rmse"], "alone_linear_test_r2": linear["r2"],
+               "correlation_with_target_min": correlations.min(), "correlation_with_target_max": correlations.max(),
+               "indicators_with_negative_correlation": int((correlations < 0).sum())}
+        if group in INDICATOR_GROUPS:
+            remaining = [feature for feature in SPECIFICATIONS["structural"] if feature not in features]
+            _, prediction = fit_and_predict(model_key, parameters, remaining, CATEGORICAL_FEATURES,
+                                            fit_rows, test_rows, TARGET_COLUMN)
+            without_rmse = regression_metrics(actual, prediction)["rmse"]
+            row.update({"without_group_test_rmse": without_rmse, "rmse_rise_without_group": without_rmse - full_rmse})
+        table_rows.append(row)
+    table = pd.DataFrame(table_rows)
+    table.insert(2, "model", MODEL_LABELS[model_key])
+    table["full_structural_test_rmse"] = full_rmse
+    table["persistence_test_rmse"] = baselines["persistence"]["test"]["rmse"]
+    table["country_mean_test_rmse"] = baselines["country_mean"]["test"]["rmse"]
+    return table
 
 
 def hyperparameter_table(results: dict) -> pd.DataFrame:
@@ -1255,7 +1315,9 @@ def main() -> None:
     print_section("TABLE: MODEL COMPARISON")
     with pd.option_context("display.width", 250):
         print(comparison.round(3).to_string(index=False))
-    save_table(comparison, "tab_17_stage1_model_comparison")
+    # Six decimals in the three tables that other scripts quote from: a value stored with three
+    # decimals and quoted with two can be rounded twice (2.7848 -> 2.785 -> 2.79).
+    save_table(comparison, "tab_17_stage1_model_comparison", float_format="%.6f")
 
     save_table(hyperparameter_table(results), "tab_18_stage1_hyperparameters")
 
@@ -1281,7 +1343,13 @@ def main() -> None:
     robustness = robustness_checks(panel, results, preferred_by_specification)
     with pd.option_context("display.width", 250, "display.max_colwidth", 60):
         print(robustness.round(3).to_string(index=False))
-    save_table(robustness, "tab_27_stage1_robustness")
+    save_table(robustness, "tab_27_stage1_robustness", float_format="%.6f")
+
+    print_section("THE RESEARCH QUESTION GROUP BY GROUP (each group alone, its direction, and the model without it)")
+    indicator_groups = indicator_group_table(rows, results, baselines, preferred_by_specification["structural"])
+    with pd.option_context("display.width", 250):
+        print(indicator_groups.round(3).to_string(index=False))
+    save_table(indicator_groups, "tab_35_stage1_indicator_groups", float_format="%.6f")
 
     print_section("SUMMARY OF STAGE 1")
     summary = build_summary(sample, rows, baselines, results, preferred, preferred_by_specification,

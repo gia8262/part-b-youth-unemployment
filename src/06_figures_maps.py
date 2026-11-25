@@ -157,8 +157,9 @@ def map_prediction(forecast: pd.DataFrame, stage2_summary: dict, panel_summary: 
     break_sentence = "".join(
         f"The {row['year']} figure for {in_sentence(row['label'])} in {row['country_name']} carries Eurostat's "
         f"break-in-series flag and lies {abs(row['mean_change_points']):.0f} points "
-        f"{'above' if row['mean_change_points'] > 0 else 'below'} the previous one, so the predictions for the "
-        f"{row['regions']} regions of {row['country_name']} rest on a figure that is not comparable with earlier years. "
+        f"{'above' if row['mean_change_points'] > 0 else 'below'} the previous one, so the predictions for "
+        f"{row['country_name']} rest on a figure that is not comparable with earlier years ({row['regions']} regions "
+        "carry it directly; a region without its own value takes their median). "
         for row in panel_summary["series_breaks_in_latest_feature_year"] if row["notable"])
 
     # The band is proportional to the prediction: its width in points for a typical region and for the highest rate.

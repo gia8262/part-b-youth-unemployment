@@ -716,7 +716,7 @@ def ai_adoption_shift(rows: dict, forecast_rows: pd.DataFrame) -> dict:
 
 
 def stage1_model_on_test_year(test_rows: pd.DataFrame, preferred_prediction: np.ndarray, stage1_summary: dict) -> dict:
-    """The preferred Stage 1 model (ten training years) against the preferred Stage 2 model
+    """The preferred Stage 1 model (fitted on the Stage 1 training and validation years) against the preferred Stage 2 model
     (one training year) on the same regions of the Stage 2 test year.
 
     Explains why the forecast comes from the model fitted on the most recent years although
@@ -739,6 +739,28 @@ def stage1_model_on_test_year(test_rows: pd.DataFrame, preferred_prediction: np.
         "stage2_mean_error": float(np.mean(actual - stage2_prediction)),
         "rmse_difference_ci95_low": interval_low, "rmse_difference_ci95_high": interval_high,
     }
+
+
+def ai_indicators_alone(rows: dict, results: dict, model_key: str) -> dict:
+    """How enterprise AI adoption and the ICT job-ad share predict the target on their own.
+
+    The with/without comparison asks what the two indicators ADD to the others. This asks the
+    first half of the research question: do their levels predict youth unemployment at all? A
+    model that sees only these two indicators (no country, no other indicator) is fitted on the
+    training year and tested on the test year, once as the preferred model family with its
+    tuned settings and once as a linear regression. The correlations give the direction.
+    """
+    actual = rows["test"][TARGET_COLUMN]
+    parameters = results[("structural", "with_ai_oja", model_key)]["parameters"]
+    facts = {"model": MODEL_LABELS[model_key], "test_rows": len(rows["test"])}
+    for name, key, settings in (("alone", model_key, parameters), ("alone_linear", "ols", {})):
+        _, prediction = fit_and_predict(key, settings, STAGE2_EXTRA_FEATURES, [], rows["train"], rows["test"], TARGET_COLUMN)
+        metrics = regression_metrics(actual, prediction)
+        facts[f"{name}_test_rmse"], facts[f"{name}_test_r2"] = metrics["rmse"], metrics["r2"]
+    pooled = rows["pooled"]
+    facts["correlation_ai_adoption"] = float(pooled["ai_ent_share_lag1"].corr(pooled[TARGET_COLUMN]))
+    facts["correlation_ict_job_ads"] = float(pooled["oja_ict_specialist_share_lag1"].corr(pooled[TARGET_COLUMN]))
+    return facts
 
 
 def predict_all_regions(rows: dict, results: dict, configuration: tuple, forecast_rows: pd.DataFrame) -> pd.DataFrame:
@@ -1000,6 +1022,14 @@ def main() -> None:
     print_section("SENSITIVITY: WITH VS WITHOUT AI AND JOB-AD FEATURES WHEN THE COUNTRY FEATURE IS LEFT OUT")
     sensitivity_without_country(rows, results, preferred_model)
 
+    print_section("AI ADOPTION AND THE ICT JOB-AD SHARE ON THEIR OWN")
+    alone = ai_indicators_alone(rows, results, preferred_model)
+    print(f"  only the two indicators, {alone['model']}: test RMSE {alone['alone_test_rmse']:.3f}, R2 "
+          f"{alone['alone_test_r2']:.3f}; linear regression: RMSE {alone['alone_linear_test_rmse']:.3f}, R2 "
+          f"{alone['alone_linear_test_r2']:.3f} (persistence {persistence_rmse:.3f}, country mean "
+          f"{baselines['country_mean']['test']['rmse']:.3f}); correlation with the target: AI adoption "
+          f"{alone['correlation_ai_adoption']:+.2f}, ICT job-ad share {alone['correlation_ict_job_ads']:+.2f}")
+
     print_section(f"ERROR DIRECTION ON THE {TEST_YEAR} TEST SET")
     actual_test = rows["test"][TARGET_COLUMN].to_numpy()
     high_need_threshold = float(np.quantile(actual_test, HIGH_NEED_QUANTILE))
@@ -1016,8 +1046,8 @@ def main() -> None:
 
     print_section(f"THE STAGE 1 MODEL ON THE SAME {TEST_YEAR} TEST REGIONS")
     stage1_on_test_year = stage1_model_on_test_year(rows["test"], preferred_entry["test_prediction"], stage1_summary)
-    print(f"  {stage1_on_test_year['regions']} regions: Stage 1 model ({stage1_on_test_year['stage1_model']}, fitted on ten "
-          f"years) RMSE {stage1_on_test_year['stage1_rmse']:.3f}, mean error {stage1_on_test_year['stage1_mean_error']:+.2f}; "
+    print(f"  {stage1_on_test_year['regions']} regions: Stage 1 model ({stage1_on_test_year['stage1_model']}, fitted on the "
+          f"Stage 1 years) RMSE {stage1_on_test_year['stage1_rmse']:.3f}, mean error {stage1_on_test_year['stage1_mean_error']:+.2f}; "
           f"preferred Stage 2 model (fitted on {TRAIN_YEAR}) RMSE {stage1_on_test_year['stage2_rmse']:.3f}, mean error "
           f"{stage1_on_test_year['stage2_mean_error']:+.2f}; interval of the RMSE difference "
           f"{stage1_on_test_year['rmse_difference_ci95_low']:+.2f} to {stage1_on_test_year['rmse_difference_ci95_high']:+.2f}")
@@ -1043,6 +1073,7 @@ def main() -> None:
         "ai_oja_effect": effect,
         "largest_increase_note": largest_increase_note,
         "ai_adoption_shift": ai_shift,
+        "ai_indicators_alone": alone,
         "stage1_model_on_test_year": stage1_on_test_year,
         "forecast_2026": forecast_summary,
         "error_direction": error_direction.set_index("model").to_dict(orient="index"),
