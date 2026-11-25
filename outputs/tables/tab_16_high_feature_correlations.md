@@ -1,7 +1,7 @@
 | feature_a                                       | feature_b                           |   pearson_r |
 |:------------------------------------------------|:------------------------------------|------------:|
 | Daily internet users                            | Internet users, last 3 months       |       0.927 |
-| Employment share: information and communication | Employment share: high-tech sectors |       0.921 |
+| Employment share: information and communication | Employment share: high-tech sectors |       0.920 |
 | Tertiary attainment 25-64                       | Tertiary attainment 25-34           |       0.918 |
 | Households with internet access                 | Internet users, last 3 months       |       0.912 |
 | Internet users, last 3 months                   | Online shoppers, last 12 months     |       0.908 |

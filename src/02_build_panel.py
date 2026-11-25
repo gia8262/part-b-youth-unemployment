@@ -13,7 +13,8 @@ Writes (data/processed/)
     panel_stage1.csv                 target years 2016-2025, lag-1 features (structural panel)
     panel_stage2.csv                 target years 2024-2025, Stage 1 features + AI + job ads
     panel_stage2_forecast_2026.csv   2025 feature values per region, to predict 2026
-    imputation_log.csv               one line per imputed or derived cell (region, year, method)
+    imputation_log.csv               one line per imputed or derived cell (region, year, method),
+                                     with the panel column and target year it belongs to
     data_dictionary.csv              auto-generated description of every panel column
 
 Writes (outputs/tables/, CSV and Markdown)
@@ -25,6 +26,8 @@ Writes (outputs/tables/, CSV and Markdown)
     tab_08_imputation_summary        imputed cells per feature and method
     tab_09_panel_row_counts          rows left after each preparation step
     tab_10_target_flags              Eurostat flags on the target values
+    panel_summary.json               checks and counts quoted in the report: why target values and
+                                     feature values are missing, rows dropped, duplicate keys, lag check
 
 Preparation rules, in the order they are applied (comments in the code refer to these numbers):
     1  long format first: each pull is melted to geo, year, value, flag
@@ -36,9 +39,14 @@ Preparation rules, in the order they are applied (comments in the code refer to 
     5  Eurostat flags: every flag stays in the raw files; the panels carry the flags of the
        target and of the 15-24 rate, which are counted (u = low reliability, b = break in series)
     6  missing values: (a) drop region-years without a target, (b) flag features missing
-       for more than 30% of region-years, (c) impute the rest and log every imputed cell
+       for more than 30% of region-years, (c) impute the rest and log every imputed cell.
+       One order for every gap: the region's own last published value (at most two years
+       old), else the median of the regions of its country in that year, else the NUTS 1
+       or national value. No filled value uses a later year. The total unemployment rate
+       is the exception: it is only carried forward from the region's own series, never
+       taken from other regions, and a row where it stays empty is dropped
     7  log-transform GDP per inhabitant, population density and total population
-    8  lags: every feature enters as its value in t-1
+    8  lags: every feature enters as its value in t-1 (checked on the values, see check_lags)
     9  leakage: NEET, same-year unemployment and the unemployment ratio never enter the panels
    10  data dictionary: every panel column is described automatically
 
@@ -51,6 +59,7 @@ Run from the repository root:  python src/02_build_panel.py
 
 from __future__ import annotations
 
+import json
 from datetime import datetime
 
 import geopandas as gpd
@@ -59,6 +68,7 @@ import pandas as pd
 import requests
 
 from utils import (
+    AI_GRANULARITY_COLUMN,
     COVID_TARGET_YEARS,
     EU27_COUNTRY_NAMES,
     FIRST_FEATURE_YEAR,
@@ -68,16 +78,25 @@ from utils import (
     LATEST_TARGET_YEAR,
     MAX_CARRY_FORWARD_YEARS,
     MIN_REGIONS_FOR_MEDIAN,
+    LAGGED_TARGET_COLUMN,
     MISSING_SHARE_LIMIT_PCT,
+    NUTS_2021_TO_2024_COUNTRIES,
     NUTS_PREDECESSORS,
     NUTS_RECODES,
     NUTS_UNKNOWN_REGION_CODES,
     PROCESSED_DATA_DIR,
     PULL_LOG_PATH,
     RAW_DATA_DIR,
+    ROBUSTNESS_LAGGED_TARGET_COLUMN,
+    ROBUSTNESS_TARGET_COLUMN,
     STAGE1_TARGET_YEARS,
+    STAGE2_EXTRA_FEATURES,
     STAGE2_TARGET_YEARS,
+    STRUCTURAL_FEATURES,
+    TABLES_DIR,
+    TARGET_COLUMN,
     apply_nuts_recodes,
+    feature_label,
     has_flag,
     is_eu27_nuts2,
     print_section,
@@ -95,7 +114,11 @@ PANEL_YEARS = list(range(FIRST_PULL_YEAR, LATEST_TARGET_YEAR + 1))   # indicator
 LAND_AREA_DATASET = "reg_area3"                    # land area in km2, for density = population / area
 STAGE2_FIRST_FEATURE_YEAR = 2023                   # first year of the regional AI table
 FEATURE_YEARS = [year for year in PANEL_YEARS if year >= FIRST_FEATURE_YEAR]   # 2015 ... 2025
-TARGET_NAME = "youth_unemp_rate_15_29"
+TARGET_NAME = TARGET_COLUMN                         # the panel column names are defined once, in utils.py
+TOTAL_UNEMPLOYMENT_NAME = "unemp_rate_15_74"
+# A series break in the latest feature year is reported when the country's mean value moves
+# by at least this many standard deviations of the feature against its previous figure.
+NOTABLE_BREAK_IN_SD = 1.0
 STAGE1_LABEL = f"stage 1 ({STAGE1_TARGET_YEARS[0]}-{STAGE1_TARGET_YEARS[-1]})"
 STAGE2_LABEL = f"stage 2 ({STAGE2_TARGET_YEARS[0]}-{STAGE2_TARGET_YEARS[-1]})"
 
@@ -109,6 +132,8 @@ STAGE2_LABEL = f"stage 2 ({STAGE2_TARGET_YEARS[0]}-{STAGE2_TARGET_YEARS[-1]})"
 #                      otherwise NUTS 1, otherwise national, in every year
 #   Sources: 'select' picks one series; 'ratio' divides the sum of several series by a
 #   denominator (x100); 'quarterly_mean' averages four quarters; 'builder' names a function.
+#   impute='own_value_only' (total unemployment rate): gaps are filled only with the region's
+#   own last published value, never with a figure of other regions (see impute_feature_matrix).
 # --------------------------------------------------------------------------- #
 INDICATORS = [
     # ---- target and other unemployment series --------------------------------
@@ -121,7 +146,7 @@ INDICATORS = [
          definition="Youth unemployment rate, age 15-24 (robustness check only)",
          unit="% of labour force 15-24"),
     dict(name="unemp_rate_15_74", role="feature", group="economic", dataset="lfst_r_lfu3rt",
-         select={"age": "Y15-74"}, fill="structural",
+         select={"age": "Y15-74"}, fill="structural", impute="own_value_only",
          definition="Total unemployment rate, age 15-74 (enters lagged only)",
          unit="% of labour force 15-74"),
     # ---- digital adoption, households and individuals (ICT survey) ------------
@@ -194,6 +219,7 @@ INDICATORS = [
          definition="Total population on 1 January", unit="persons"),
     dict(name="population_density", role="feature", group="demographic", dataset="demo_r_d3dens",
          select={}, fill="structural", log=True, allow_predecessor=False,
+         source_in_dictionary="demo_r_d3dens (where not published: demo_r_pjangrp3 / reg_area3)",
          definition="Population density (NUTS 2 rows of the table; computed as population / land area where not published)",
          unit="persons per km2"),
     # ---- education -----------------------------------------------------------
@@ -379,15 +405,22 @@ def build_indicator_source(indicator: dict, datasets: dict) -> pd.DataFrame:
         numerator = pd.concat([part["value"] for part in numerator_parts], axis=1).sum(
             axis=1, min_count=len(numerator_parts)
         )
-        denominator = select_series(dataset_long, denominator_selection).set_index(["geo", "year"])["value"]
-        source = (100 * numerator / denominator).rename("value").reset_index()
-        source["flag"] = ""   # a ratio of several series has no single Eurostat flag
+        denominator_part = select_series(dataset_long, denominator_selection).set_index(["geo", "year"])
+        ratio = pd.DataFrame({"value": 100 * numerator / denominator_part["value"]})
+        # A ratio of several series has no single Eurostat flag. One case is kept: if the
+        # ratio cannot be computed because Eurostat withheld a component for low reliability
+        # (flag u without a value), the ratio carries 'u', so that it is counted as withheld.
+        component_withheld = pd.concat(
+            [part["value"].isna() & has_flag(part["flag"], "u") for part in numerator_parts + [denominator_part]],
+            axis=1).any(axis=1)
+        ratio["flag"] = np.where(ratio["value"].isna() & component_withheld.reindex(ratio.index, fill_value=False), "u", "")
+        source = ratio.reset_index()
     else:
         source = select_series(datasets[indicator["dataset"]], indicator["select"]).copy()
 
     source = source[~source["geo"].isin(NUTS_UNKNOWN_REGION_CODES)]
     source["flag"] = source["flag"].fillna("")
-    return apply_nuts_recodes(source)
+    return apply_nuts_recodes(source, label=f"{indicator['name']}, relabelled old region codes")
 
 
 # --------------------------------------------------------------------------- #
@@ -435,7 +468,9 @@ def harmonise_indicator(indicator: dict, source: pd.DataFrame, lookup: pd.DataFr
 
     Returns a dict with
         values         float matrix, 244 regions x PANEL_YEARS
-        flags          Eurostat flag of each published NUTS 2 value ('' otherwise)
+        flags          Eurostat flag of each NUTS 2 cell ('' if it has none)
+        withheld       True where the NUTS 2 cell has no value and carries flag u: Eurostat
+                       withheld the estimate because too few survey answers stand behind it
         origin         where each value comes from: 'NUTS2', 'predecessor', 'NUTS1', 'national', or ''
         parent_values  value of the NUTS 1 or national parent in every year (features only);
                        used again by the imputation when too few regions are published
@@ -447,9 +482,10 @@ def harmonise_indicator(indicator: dict, source: pd.DataFrame, lookup: pd.DataFr
     values = all_values.reindex(regions)
     flags = all_flags.reindex(regions).fillna("").astype(object)
     origin = pd.DataFrame(np.where(values.notna(), "NUTS2", ""), index=regions, columns=PANEL_YEARS).astype(object)
+    withheld = values.isna() & flags.apply(lambda year_flags: has_flag(year_flags, "u"))
 
     if indicator["fill"] == "none":
-        return {"values": values, "flags": flags, "origin": origin}
+        return {"values": values, "flags": flags, "origin": origin, "withheld": withheld}
 
     # Rule 3: a split region inherits the feature value of the old region it came from.
     if indicator.get("allow_predecessor", True):
@@ -479,7 +515,7 @@ def harmonise_indicator(indicator: dict, source: pd.DataFrame, lookup: pd.DataFr
                 if pd.isna(values.at[region, year]) and pd.notna(parent_values.at[region, year]):
                     values.at[region, year] = parent_values.at[region, year]
                     origin.at[region, year] = parent_levels.at[region, year]
-    return {"values": values, "flags": flags, "origin": origin, "parent_values": parent_values}
+    return {"values": values, "flags": flags, "origin": origin, "withheld": withheld, "parent_values": parent_values}
 
 
 def load_land_area(lookup: pd.DataFrame) -> pd.Series:
@@ -535,55 +571,49 @@ def derive_density(harmonised: dict, lookup: pd.DataFrame) -> pd.DataFrame:
 # --------------------------------------------------------------------------- #
 # Rule 6(c): imputation
 # --------------------------------------------------------------------------- #
-IMPUTATION_METHODS = ["carried_forward_in_gap", "country_year_median", "parent_value", "carried_forward",
-                      "carried_forward_estimate"]
+IMPUTATION_METHODS = ["carried_forward", "country_year_median", "parent_value", "carried_forward_estimate"]
 
 
-def impute_feature_matrix(values: pd.DataFrame, parent_values: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+def impute_feature_matrix(values: pd.DataFrame, parent_values: pd.DataFrame,
+                          own_value_only: bool = False) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Impute one feature matrix (regions x years) and return (imputed values, method per cell).
 
-    Order of the steps:
-      1. a gap inside the series of a region (between two published years) takes the
-         region's last published value, if that is at most MAX_CARRY_FORWARD_YEARS years
-         old. Gaps are not interpolated: an interpolated value of year t-1 would contain
-         the value of year t or later, which a forecaster does not have (decision of
-         25 November 2026);
-      2. median of the values observed in the same country and year, if at least
-         MIN_REGIONS_FOR_MEDIAN regions of the country are observed in that year;
-      3. where only one or two regions of the country are observed in that year, the
-         published value of the NUTS 1 or national parent instead (a median of one or two
-         regions says little about the others);
-      4. end of the series: the region's last published value again, at most
-         MAX_CARRY_FORWARD_YEARS years old (for years that are not published yet anywhere
-         in the country);
-      5. a cell that is still empty (no region of the country published that year and the
-         region's own value is too old) takes the published NUTS 1 or national value;
-      6. last resort, where that does not exist either (the year is not published at any
-         level yet): the latest value from the steps above, carried forward under the same
-         limit. Only here is a carried value an estimate rather than a published figure.
-    """
-    country_of_region = pd.Series([code[:2] for code in values.index], index=values.index)
-    last_published_value = values.ffill(axis=1, limit=MAX_CARRY_FORWARD_YEARS)
-    inside_series = values.ffill(axis=1).notna() & values.bfill(axis=1).notna()   # a published year on both sides
+    The same order applies to every gap, wherever it lies in a series:
+      1. carried_forward: the region's own last published value, if it is at most
+         MAX_CARRY_FORWARD_YEARS years old. Gaps are not interpolated: an interpolated value
+         of year t-1 would contain the value of year t or later, which a forecaster does not
+         have (decision of 25 November 2026);
+      2. country_year_median: the median of the values observed in the same country and
+         year, if at least MIN_REGIONS_FOR_MEDIAN regions of the country are observed
+         (a median of one or two regions says little about the others);
+      3. parent_value: otherwise the published value of the NUTS 1 or national parent;
+      4. carried_forward_estimate: last resort, where the year is not published at any level
+         yet: the latest value from the steps above, carried forward under the same limit.
+         Only here is a carried value an estimate rather than a published figure.
+    No step looks at a later year, neither for the value nor for the choice of the step.
 
-    observed_by_country = values.groupby(country_of_region)
-    regions_observed = observed_by_country.transform("count")
-    country_year_median = observed_by_country.transform("median").where(regions_observed >= MIN_REGIONS_FOR_MEDIAN)
-    # The parent value replaces the median only where one or two regions are published. Where
-    # no region is published at all (latest years), the region's own last value is the
-    # better guess and step 4 applies.
-    parent_if_few_regions = parent_values.where((regions_observed >= 1) & (regions_observed < MIN_REGIONS_FOR_MEDIAN))
+    own_value_only: only step 1 is applied and a cell without a recent own value stays
+    empty. Used for the total unemployment rate, the strongest predictor: the median of the
+    other regions of a country is a poor stand-in for it (Mayotte would get 7% where its
+    published rate is about 27%), so the row is dropped instead (see assemble_panel).
+    """
+    last_published_value = values.ffill(axis=1, limit=MAX_CARRY_FORWARD_YEARS)
+    steps = [("carried_forward", last_published_value)]
+    if not own_value_only:
+        country_of_region = pd.Series([code[:2] for code in values.index], index=values.index)
+        observed_by_country = values.groupby(country_of_region)
+        regions_observed = observed_by_country.transform("count")
+        country_year_median = observed_by_country.transform("median").where(regions_observed >= MIN_REGIONS_FOR_MEDIAN)
+        steps += [("country_year_median", country_year_median), ("parent_value", parent_values)]
 
     filled = values.copy()
     method = pd.DataFrame("", index=values.index, columns=values.columns).astype(object)
-    for step_name, step_values in (("carried_forward_in_gap", last_published_value.where(inside_series)),
-                                   ("country_year_median", country_year_median),
-                                   ("parent_value", parent_if_few_regions),
-                                   ("carried_forward", last_published_value),
-                                   ("parent_value", parent_values)):
+    for step_name, step_values in steps:
         before_step = filled
         filled = before_step.fillna(step_values)
         method = method.mask(before_step.isna() & filled.notna(), step_name)
+    if own_value_only:
+        return filled, method
     completed = filled.ffill(axis=1, limit=MAX_CARRY_FORWARD_YEARS)
     method = method.mask(filled.isna() & completed.notna(), "carried_forward_estimate")
     return completed, method
@@ -638,11 +668,13 @@ def report_geo_codes(datasets: dict, lookup: pd.DataFrame) -> None:
     if unmapped_codes:
         raise SystemExit(f"NUTS 2 codes that are neither in NUTS 2024 nor in the mapping: {unmapped_codes}. "
                          f"Add them to NUTS_RECODES or NUTS_PREDECESSORS in utils.py.")
-    regions_2021_to_2024 = [c for c in code_changes["nuts2024_code"] if c[:2] in ("NL", "PT")]
+    regions_2021_to_2024 = [code for code in code_changes["nuts2024_code"] if code[:2] in NUTS_2021_TO_2024_COUNTRIES]
+    per_country = pd.Series([EU27_COUNTRY_NAMES[code[:2]] for code in regions_2021_to_2024]).value_counts().sort_index()
     print(f"\n  Regions affected by NUTS code changes: {len(code_changes)} of {len(lookup)} "
           f"({len(NUTS_RECODES)} relabelled, {len(NUTS_PREDECESSORS)} split or reshaped). "
           f"{len(regions_2021_to_2024)} of them stem from the NUTS 2021 -> 2024 revision "
-          f"(Netherlands 2, Portugal 5); the others are older codes still present in some tables.")
+          f"({', '.join(f'{country} {count}' for country, count in per_country.items())}); the others are older "
+          "codes still present in some tables.")
 
 
 # --------------------------------------------------------------------------- #
@@ -703,16 +735,42 @@ def save_region_year_indicators(harmonised: dict, lookup: pd.DataFrame) -> None:
     print(f"\n  saved data/processed/region_year_indicators.csv ({len(region_year)} rows; descriptive use only)")
 
 
-def start_panel(target_long: pd.DataFrame, target_years: list[int], panel_label: str, row_counts: list) -> pd.DataFrame:
-    """Rule 6(a): the region-years of one panel that have a published target."""
+def start_panel(target_long: pd.DataFrame, target_years: list[int], panel_label: str, row_counts: list,
+                summary: dict) -> pd.DataFrame:
+    """Rule 6(a): the region-years of one panel that have a published target.
+
+    The rows that drop out are described in 'summary', because they are not a random
+    subset: Eurostat withholds a rate when too few unemployed young people are in the
+    survey sample, which happens in small regions with low unemployment. In the terms of
+    the course the target is missing not at random (the gap depends on the value itself).
+    'target_long' also holds the total unemployment rate of the same year, which is used
+    only for this comparison and never enters a panel.
+    """
     grid = target_long[target_long["year"].isin(target_years)]
     row_counts.append((panel_label, "1. grid: regions x target years", len(grid)))
-    with_target = grid.dropna(subset=[TARGET_NAME]).reset_index(drop=True)
+    is_missing = grid[TARGET_NAME].isna()
+    with_target = grid.loc[~is_missing, ["geo", "year", TARGET_NAME, "target_flag"]].reset_index(drop=True)
     row_counts.append((panel_label, "2. target published", len(with_target)))
-    suppressed = grid[TARGET_NAME].isna()
+
+    missing_rows, published_rows = grid[is_missing], grid[~is_missing]
+    withheld = int(has_flag(missing_rows["target_flag"], "u").sum())
+    by_country = missing_rows["geo"].str[:2].map(EU27_COUNTRY_NAMES).value_counts()
+    summary["target_missing"][panel_label] = {
+        "grid_region_years": len(grid), "published": len(with_target), "missing": len(missing_rows),
+        "missing_withheld_low_reliability": withheld,
+        "missing_by_country": {country: int(count) for country, count in by_country.items()},
+        "regions_never_published": sorted(set(grid["geo"]) - set(with_target["geo"])),
+        "total_unemployment_median_missing_rows": float(missing_rows[TOTAL_UNEMPLOYMENT_NAME].median()),
+        "total_unemployment_median_published_rows": float(published_rows[TOTAL_UNEMPLOYMENT_NAME].median()),
+        "missing_rows_with_total_unemployment": int(missing_rows[TOTAL_UNEMPLOYMENT_NAME].notna().sum()),
+    }
+    facts = summary["target_missing"][panel_label]
     print(f"  {panel_label}: {len(grid)} region-years in the grid, {len(with_target)} with a target, "
-          f"{suppressed.sum()} dropped ({has_flag(grid.loc[suppressed, 'target_flag'], 'u').sum()} of them "
-          f"suppressed by Eurostat for low reliability)")
+          f"{len(missing_rows)} dropped; {withheld} of them withheld by Eurostat for low reliability")
+    print("     dropped rows by country: " + ", ".join(f"{country} {count}" for country, count in by_country.head(5).items())
+          + f"; median total unemployment rate {facts['total_unemployment_median_missing_rows']:.1f}% in the dropped rows "
+            f"(where published, n = {facts['missing_rows_with_total_unemployment']}) against "
+            f"{facts['total_unemployment_median_published_rows']:.1f}% in the kept rows: not missing at random")
     return with_target
 
 
@@ -741,6 +799,9 @@ def optional_income_facts(harmonised: dict) -> dict:
 def apply_missing_rule(harmonised: dict, stage1_rows: pd.DataFrame, stage2_rows: pd.DataFrame) -> pd.DataFrame:
     """Rule 6(b): missing share of every feature on the target rows, before imputation.
 
+    Also counts how many of the missing cells Eurostat withheld for low reliability: those
+    are missing because the estimate is small (not at random), unlike an indicator that a
+    country reports every second year or only for larger areas.
     Stops if a feature fails the 30% rule and no decision is recorded in FEATURE_DECISIONS.
     """
     reason_facts = optional_income_facts(harmonised)
@@ -751,7 +812,9 @@ def apply_missing_rule(harmonised: dict, stage1_rows: pd.DataFrame, stage2_rows:
         evaluation_rows = stage2_rows if indicator["role"] == "feature_stage2" else stage1_rows
         lagged_feature = lagged_values_on_rows(harmonised[name]["values"], evaluation_rows)
         lagged_origin = lagged_values_on_rows(harmonised[name]["origin"], evaluation_rows)
-        missing_pct = 100 * np.mean(pd.isna(lagged_feature))
+        lagged_withheld = lagged_values_on_rows(harmonised[name]["withheld"], evaluation_rows) == True   # noqa: E712
+        is_missing = pd.isna(lagged_feature)
+        missing_pct = 100 * np.mean(is_missing)
         no_nuts2_value_pct = 100 * np.mean(~np.isin(lagged_origin, ["NUTS2"]))
         fails_rule = missing_pct > MISSING_SHARE_LIMIT_PCT
         decision, reason = FEATURE_DECISIONS.get(name, ("keep", "passes the 30% rule"))
@@ -765,6 +828,9 @@ def apply_missing_rule(harmonised: dict, stage1_rows: pd.DataFrame, stage2_rows:
             "region_years": len(evaluation_rows),
             "without_own_nuts2_value_pct": round(no_nuts2_value_pct, 1),
             "missing_after_fill_pct": round(missing_pct, 1),
+            "missing_cells": int(is_missing.sum()),
+            # Missing because Eurostat withheld the regional estimate (too few survey answers).
+            "of_which_withheld_low_reliability": int((is_missing & lagged_withheld).sum()),
             "fails_30pct_rule": "yes" if fails_rule else "no",
             "decision": decision, "reason": reason.format(**reason_facts),
         })
@@ -799,7 +865,8 @@ def impute_all_features(harmonised: dict, kept_indicators: list[dict], derived_d
     imputation_summary_rows = []
     for indicator in kept_indicators:
         name = indicator["name"]
-        imputed_values, method = impute_feature_matrix(harmonised[name]["values"], harmonised[name]["parent_values"])
+        imputed_values, method = impute_feature_matrix(harmonised[name]["values"], harmonised[name]["parent_values"],
+                                                       own_value_only=indicator.get("impute") == "own_value_only")
         harmonised[name]["values_imputed"] = imputed_values
         harmonised[name]["imputation_method"] = method
         # An imputed cell has no publication level of its own.
@@ -827,9 +894,15 @@ def impute_all_features(harmonised: dict, kept_indicators: list[dict], derived_d
     save_table(imputation_summary, "tab_08_imputation_summary", float_format="%.1f")
 
     imputation_log = pd.concat(imputation_log_parts, ignore_index=True)[["geo", "year", "indicator", "method"]]
+    imputation_log = imputation_log[imputation_log["year"] >= FIRST_FEATURE_YEAR]
     imputation_log = imputation_log.rename(columns={"year": "indicator_year"}).sort_values(
         ["indicator", "geo", "indicator_year"]
     )
+    # The two columns that join a logged cell to a panel row: the value of year t-1 is the
+    # column '<feature>_lag1' of the row of target year t.
+    feature_column_of = {ind["name"]: f"{final_feature_name(ind)}_lag1" for ind in kept_indicators}
+    imputation_log["panel_column"] = imputation_log["indicator"].map(feature_column_of)
+    imputation_log["target_year"] = imputation_log["indicator_year"] + 1
     imputation_log.to_csv(PROCESSED_DATA_DIR / "imputation_log.csv", index=False)
     print(f"  saved data/processed/imputation_log.csv ({len(imputation_log)} imputed or derived cells)")
 
@@ -850,7 +923,7 @@ def build_lagged_feature_table(harmonised: dict, indicators: list[dict]) -> pd.D
         # A granularity column is written only when the feature is not at NUTS 2 everywhere.
         observed_levels = set(pd.unique(origin[FEATURE_YEARS].to_numpy().ravel())) - {"", "NUTS2", "imputed"}
         if observed_levels or name == "ai_ent_share":
-            granularity_column = "ai_granularity_lag1" if name == "ai_ent_share" else f"{feature_name}_lag1_granularity"
+            granularity_column = AI_GRANULARITY_COLUMN if name == "ai_ent_share" else f"{feature_name}_lag1_granularity"
             feature_long = join_grids(feature_long, matrix_to_long(origin, granularity_column))
 
         is_imputed = matrix_to_long(harmonised[name]["imputation_method"] != "", f"{feature_name}_lag1")
@@ -878,19 +951,23 @@ def build_target_side_tables(harmonised: dict, lookup: pd.DataFrame) -> dict:
     """
     youth_15_24 = harmonised["youth_unemp_rate_15_24"]
     autoregressive_lags = join_grids(
-        matrix_to_long(harmonised[TARGET_NAME]["values"], f"{TARGET_NAME}_lag1"),
-        matrix_to_long(youth_15_24["values"], "youth_unemp_rate_15_24_lag1"))
+        matrix_to_long(harmonised[TARGET_NAME]["values"], LAGGED_TARGET_COLUMN),
+        matrix_to_long(youth_15_24["values"], ROBUSTNESS_LAGGED_TARGET_COLUMN))
     autoregressive_lags["year"] = autoregressive_lags["year"] + 1
     robustness_target = join_grids(
-        matrix_to_long(youth_15_24["values"], "robustness_target_youth_unemp_rate_15_24"),
+        matrix_to_long(youth_15_24["values"], ROBUSTNESS_TARGET_COLUMN),
         matrix_to_long(youth_15_24["flags"], "robustness_target_flag"))
     region_info = lookup[["code", "name", "country", "country_name"]].rename(columns={"code": "geo", "name": "region_name"})
     return {"autoregressive_lags": autoregressive_lags, "robustness_target": robustness_target, "region_info": region_info}
 
 
 def assemble_panel(rows: pd.DataFrame, lagged_features: pd.DataFrame, side_tables: dict, indicators: list[dict],
-                   panel_label: str, row_counts: list) -> pd.DataFrame:
-    """Merge everything onto the target rows of one panel and order the columns."""
+                   panel_label: str, row_counts: list, summary: dict) -> pd.DataFrame:
+    """Merge everything onto the target rows of one panel, drop incomplete rows, order the columns.
+
+    A row is incomplete if a predictor is still empty after imputation. That can only be
+    the total unemployment rate, which is never filled in from other regions.
+    """
     print(f"\n  --- {panel_label} ---")
     panel = rows.merge(side_tables["region_info"], on="geo", how="left", validate="m:1")
     print(f"  merge [region names]: {len(rows)} rows before, {len(panel)} after; "
@@ -907,14 +984,17 @@ def assemble_panel(rows: pd.DataFrame, lagged_features: pd.DataFrame, side_table
     row_counts.append((panel_label, "3. all features available after imputation (rows of the panel file)",
                        int(complete_rows.sum())))
     row_counts.append((panel_label, "4. lagged target also published (modelling sample of every comparison)",
-                       int((complete_rows & panel[f"{TARGET_NAME}_lag1"].notna()).sum())))
-    print(f"  {panel_label}: {len(panel)} rows, {panel['geo'].nunique()} regions, "
-          f"{int((~complete_rows).sum())} rows with a feature still missing after imputation")
+                       int((complete_rows & panel[LAGGED_TARGET_COLUMN].notna()).sum())))
+    incomplete = [f"{row.region_name} ({row.geo}) {row.year}" for row in panel[~complete_rows].itertuples()]
+    summary["rows_dropped_predictor_not_published"][panel_label] = incomplete
+    print(f"  {panel_label}: {len(panel)} rows, {panel['geo'].nunique()} regions; {len(incomplete)} dropped because a "
+          f"predictor is not published and is not filled in from other regions: {incomplete}")
+    panel = panel[complete_rows]
 
     id_columns = ["geo", "region_name", "country", "country_name", "year", "covid_flag"]
     target_columns = [TARGET_NAME, "target_flag", "target_low_reliability", "target_series_break",
-                      "robustness_target_youth_unemp_rate_15_24", "robustness_target_flag",
-                      f"{TARGET_NAME}_lag1", "youth_unemp_rate_15_24_lag1"]
+                      ROBUSTNESS_TARGET_COLUMN, "robustness_target_flag",
+                      LAGGED_TARGET_COLUMN, ROBUSTNESS_LAGGED_TARGET_COLUMN]
     ordered_columns = (id_columns + target_columns + lagged_feature_columns + granularity_columns_of(panel)
                        + ["n_features_imputed", "imputed_features"])
     return panel[ordered_columns].sort_values(["geo", "year"]).reset_index(drop=True)
@@ -922,7 +1002,43 @@ def assemble_panel(rows: pd.DataFrame, lagged_features: pd.DataFrame, side_table
 
 def granularity_columns_of(panel: pd.DataFrame) -> list[str]:
     """Columns that record the territorial level of a feature value."""
-    return [col for col in panel.columns if col.endswith("_granularity") or col == "ai_granularity_lag1"]
+    return [col for col in panel.columns if col.endswith("_granularity") or col == AI_GRANULARITY_COLUMN]
+
+
+def check_lags(panels: dict[str, pd.DataFrame], harmonised: dict, indicators_of: dict[str, list[dict]]) -> dict:
+    """Rule 8, checked on the values: every lag-1 cell must equal the region's own value of year t-1.
+
+    The panels are built with merges on (geo, year + 1). Here each cell is looked up again
+    straight in the region x year matrix, by a different route, and compared. The check
+    also counts how often a cell equals the value of the target year itself, which must be
+    the exception (a figure that did not change from one year to the next).
+    """
+    result = {}
+    for panel_name, panel in panels.items():
+        keys_previous_year = pd.MultiIndex.from_arrays([panel["geo"], panel["year"] - 1])
+        keys_same_year = pd.MultiIndex.from_arrays([panel["geo"], panel["year"]])
+        compared = differing = equal_to_same_year = 0
+        for indicator in indicators_of[panel_name]:
+            matrix = harmonised[indicator["name"]]["values_imputed"]
+            by_region_and_year = (np.log(matrix) if indicator.get("log") else matrix).stack(future_stack=True)
+            in_panel = panel[f"{final_feature_name(indicator)}_lag1"].to_numpy(dtype=float)
+            expected = by_region_and_year.reindex(keys_previous_year).to_numpy(dtype=float)
+            same_year = by_region_and_year.reindex(keys_same_year).to_numpy(dtype=float)
+            compared += len(in_panel)
+            differing += int((~np.isclose(in_panel, expected, equal_nan=True)).sum())
+            equal_to_same_year += int(np.isclose(in_panel, same_year).sum())
+        published_rate = harmonised[TARGET_NAME]["values"].stack(future_stack=True)
+        lagged_target_differs = int((~np.isclose(panel[LAGGED_TARGET_COLUMN].to_numpy(dtype=float),
+                                                 published_rate.reindex(keys_previous_year).to_numpy(dtype=float),
+                                                 equal_nan=True)).sum())
+        assert differing == 0 and lagged_target_differs == 0, f"lag check failed for {panel_name}"
+        result[panel_name] = {"feature_cells_compared": compared, "feature_cells_differing": differing,
+                              "feature_cells_equal_to_target_year_value": equal_to_same_year,
+                              "lagged_target_cells_differing": lagged_target_differs}
+        print(f"  lag check {panel_name}: {compared:,} feature cells equal the region's value of year t-1 (0 differ; "
+              f"{equal_to_same_year:,} also equal the value of year t, i.e. the figure did not change); the lagged "
+              f"target equals the published rate of t-1 in all {len(panel):,} rows")
+    return result
 
 
 def check_leakage(panels: dict[str, pd.DataFrame]) -> None:
@@ -934,7 +1050,7 @@ def check_leakage(panels: dict[str, pd.DataFrame]) -> None:
         # values, or the granularity flag of a lagged value.
         same_year_columns = [col for col in panel.columns if "unemp" in col
                              and not col.endswith(("_lag1", "_lag1_granularity"))
-                             and col not in (TARGET_NAME, "robustness_target_youth_unemp_rate_15_24")]
+                             and col not in (TARGET_NAME, ROBUSTNESS_TARGET_COLUMN)]
         leaking = [col for col in panel.columns if any(fragment in col for fragment in forbidden_fragments)]
         assert not same_year_columns and not leaking, f"leakage check failed: {same_year_columns + leaking}"
         print(f"  leakage check {panel_name}: {len(predictor_columns)} predictors, all observed in t-1; "
@@ -969,7 +1085,7 @@ def save_granularity_shares(panel_stage1: pd.DataFrame, panel_stage2: pd.DataFra
             shares = panel[column].value_counts(normalize=True) * 100
             granularity_rows.append({
                 "panel": panel_label,
-                "feature": column.replace("_granularity", "") if column != "ai_granularity_lag1" else "ai_ent_share_lag1",
+                "feature": column.replace("_granularity", "") if column != AI_GRANULARITY_COLUMN else "ai_ent_share_lag1",
                 "region_years": len(panel),
                 "NUTS2_pct": round(shares.get("NUTS2", 0), 1), "NUTS1_pct": round(shares.get("NUTS1", 0), 1),
                 "national_pct": round(shares.get("national", 0), 1),
@@ -981,6 +1097,57 @@ def save_granularity_shares(panel_stage1: pd.DataFrame, panel_stage2: pd.DataFra
     print(granularity_shares.to_string(index=False))
     print("  (features without a row here are at NUTS 2 in every region-year)")
     save_table(granularity_shares, "tab_07_granularity_shares", float_format="%.1f")
+
+
+def feature_gap_summary(panel: pd.DataFrame, harmonised: dict, indicators: list[dict]) -> dict:
+    """How many feature cells of a panel were imputed, and how many of those Eurostat withheld."""
+    per_feature = {}
+    for indicator in indicators:
+        name = indicator["name"]
+        was_missing = pd.isna(lagged_values_on_rows(harmonised[name]["values"], panel))
+        was_withheld = lagged_values_on_rows(harmonised[name]["withheld"], panel) == True   # noqa: E712
+        per_feature[f"{final_feature_name(indicator)}_lag1"] = {
+            "imputed_cells": int(was_missing.sum()), "withheld_cells": int((was_missing & was_withheld).sum())}
+    imputed_cells = sum(entry["imputed_cells"] for entry in per_feature.values())
+    withheld_cells = sum(entry["withheld_cells"] for entry in per_feature.values())
+    return {
+        "feature_cells": len(panel) * len(indicators), "imputed_cells": imputed_cells,
+        "imputed_cells_pct": 100 * imputed_cells / (len(panel) * len(indicators)),
+        "withheld_cells": withheld_cells, "withheld_pct_of_imputed": 100 * withheld_cells / max(imputed_cells, 1),
+        "rows_with_an_imputed_feature_pct": float(100 * (panel["n_features_imputed"] > 0).mean()),
+        "by_feature": {feature: entry for feature, entry in per_feature.items() if entry["imputed_cells"] > 0},
+    }
+
+
+def series_breaks_in_latest_year(harmonised: dict, indicators: list[dict]) -> list[dict]:
+    """Features whose value for the latest year carries Eurostat's break-in-series flag, by country.
+
+    The latest feature year feeds the forward prediction only. A figure with a break is not
+    comparable with the earlier years the model was fitted on, so the size of the jump is
+    recorded (in points and in standard deviations of the feature) for the limitations.
+    Only indicators taken directly from one Eurostat series carry a flag; ratios do not.
+    """
+    latest_year = PANEL_YEARS[-1]
+    earlier_years = [year for year in PANEL_YEARS if year < latest_year]
+    break_rows = []
+    for indicator in indicators:
+        values, flags = harmonised[indicator["name"]]["values"], harmonised[indicator["name"]]["flags"]
+        has_break = values[latest_year].notna() & has_flag(flags[latest_year], "b")
+        if not has_break.any():
+            continue
+        change = values[latest_year] - values[earlier_years].ffill(axis=1).iloc[:, -1]
+        spread = values[FEATURE_YEARS].stack().std()
+        regions_with_break = pd.Series(has_break.index[has_break])
+        for country, regions in regions_with_break.groupby(regions_with_break.str[:2]):
+            mean_change = float(change[regions].mean())
+            break_rows.append({
+                "feature": f"{final_feature_name(indicator)}_lag1",
+                "label": feature_label(f"{final_feature_name(indicator)}_lag1"),
+                "country": country, "country_name": EU27_COUNTRY_NAMES[country], "regions": len(regions),
+                "year": latest_year, "mean_change_points": mean_change, "mean_change_in_sd": mean_change / spread,
+                "notable": bool(abs(mean_change / spread) >= NOTABLE_BREAK_IN_SD),
+            })
+    return break_rows
 
 
 # Role, source, definition and unit of the panel columns that are not lag-1 features.
@@ -995,13 +1162,23 @@ FIXED_COLUMN_DESCRIPTIONS = {
     "target_flag": ("flag", "lfst_r_lfu3rt", "Eurostat flag of the target value (u low reliability, b break in series, d definition differs)", "letters"),
     "target_low_reliability": ("flag", "lfst_r_lfu3rt", "1 if the target value carries flag u", "0/1"),
     "target_series_break": ("flag", "lfst_r_lfu3rt", "1 if the target value carries flag b", "0/1"),
-    "robustness_target_youth_unemp_rate_15_24": ("robustness target (never a predictor)", "lfst_r_lfu3rt", "Youth unemployment rate age 15-24, year t; used only in the robustness check", "% of labour force 15-24"),
+    ROBUSTNESS_TARGET_COLUMN: ("robustness target (never a predictor)", "lfst_r_lfu3rt", "Youth unemployment rate age 15-24, year t; used only in the robustness check", "% of labour force 15-24"),
     "robustness_target_flag": ("flag", "lfst_r_lfu3rt", "Eurostat flag of the 15-24 value", "letters"),
-    f"{TARGET_NAME}_lag1": ("predictor (autoregressive specification only)", "lfst_r_lfu3rt", "Target observed in year t-1; never imputed", "% of labour force 15-29"),
-    "youth_unemp_rate_15_24_lag1": ("predictor (robustness check only)", "lfst_r_lfu3rt", "15-24 rate observed in year t-1; never imputed", "% of labour force 15-24"),
+    LAGGED_TARGET_COLUMN: ("predictor (autoregressive specification only)", "lfst_r_lfu3rt", "Target observed in year t-1; never imputed", "% of labour force 15-29"),
+    ROBUSTNESS_LAGGED_TARGET_COLUMN: ("predictor (robustness check only)", "lfst_r_lfu3rt", "15-24 rate observed in year t-1; never imputed", "% of labour force 15-24"),
     "n_features_imputed": ("flag", "derived", "Number of predictors in the row whose value was imputed", "count"),
     "imputed_features": ("flag", "derived", "Names of the imputed predictors in the row, separated by ';' (cell-level detail in imputation_log.csv)", "text"),
 }
+
+
+def column_type(values: pd.Series) -> str:
+    """Type of a panel column for the data dictionary: numeric, integer, binary (0/1), categorical or text."""
+    if pd.api.types.is_float_dtype(values):
+        return "numeric"
+    if pd.api.types.is_integer_dtype(values):
+        return "binary (0/1)" if set(values.unique()) <= {0, 1} else "integer"
+    # Text columns: a handful of repeated labels is a category, anything else free text or a code.
+    return "categorical" if values.nunique() <= len(EU27_COUNTRY_NAMES) else "text"
 
 
 def describe_column(column: str, panel_stage1: pd.DataFrame, panel_stage2: pd.DataFrame,
@@ -1009,16 +1186,18 @@ def describe_column(column: str, panel_stage1: pd.DataFrame, panel_stage2: pd.Da
     """One row of the data dictionary."""
     in_stage1, in_stage2 = column in panel_stage1.columns, column in panel_stage2.columns
     panel = panel_stage1 if in_stage1 else panel_stage2
-    entry = {"variable": column, "role": "", "source_code": "", "definition": "", "unit": "", "years": "",
-             "granularity": "", "transformation": "none",
+    entry = {"variable": column, "type": column_type(panel[column]), "role": "", "source_code": "", "definition": "",
+             "unit": "", "years": "", "granularity": "", "transformation": "none",
              "panels": "stage 1 and stage 2" if in_stage1 and in_stage2 else ("stage 1" if in_stage1 else "stage 2"),
+             # The level shares and the three percentages below are computed on this panel.
+             "shares_computed_on": "stage 1 panel" if in_stage1 else "stage 2 panel",
              "missing_before_imputation_pct": "", "imputed_pct": "",
              "missing_in_panel_pct": round(100 * panel[column].isna().mean(), 1)}
     target_years = f"{panel['year'].min()}-{panel['year'].max()}"
     feature_years_text = f"{panel['year'].min() - 1}-{panel['year'].max() - 1} (as t-1)"
     if column in indicator_by_feature_column:
         indicator = indicator_by_feature_column[column]
-        granularity_column = "ai_granularity_lag1" if indicator["name"] == "ai_ent_share" else f"{column}_granularity"
+        granularity_column = AI_GRANULARITY_COLUMN if indicator["name"] == "ai_ent_share" else f"{column}_granularity"
         if granularity_column in panel.columns:
             shares = (panel[granularity_column].value_counts(normalize=True) * 100).round(1)
             granularity_text = "; ".join(f"{level} {share}%" for level, share in shares.items())
@@ -1026,7 +1205,8 @@ def describe_column(column: str, panel_stage1: pd.DataFrame, panel_stage2: pd.Da
             granularity_text = "NUTS2 100%"
         entry.update({
             "role": "predictor (structural)" if indicator["role"] == "feature" else "predictor (Stage 2 extension)",
-            "source_code": indicator["dataset"], "definition": indicator["definition"] + ", observed in year t-1",
+            "source_code": indicator.get("source_in_dictionary", indicator["dataset"]),
+            "definition": indicator["definition"] + ", observed in year t-1",
             "unit": ("natural log of " if indicator.get("log") else "") + indicator["unit"],
             "years": feature_years_text,
             "granularity": granularity_text,
@@ -1043,7 +1223,7 @@ def describe_column(column: str, panel_stage1: pd.DataFrame, panel_stage2: pd.Da
         if column.endswith("_lag1"):
             entry.update({"years": feature_years_text, "transformation": "lag 1"})
     elif column in granularity_columns_of(panel):
-        is_ai = column == "ai_granularity_lag1"
+        is_ai = column == AI_GRANULARITY_COLUMN
         entry.update({
             "role": "predictor for tree models (categorical) and limitation flag" if is_ai else "flag",
             "source_code": "derived", "granularity": "not applicable",
@@ -1067,7 +1247,7 @@ def save_data_dictionary(panel_stage1: pd.DataFrame, panel_stage2: pd.DataFrame,
         for column in all_columns])
     data_dictionary.to_csv(PROCESSED_DATA_DIR / "data_dictionary.csv", index=False)
     with pd.option_context("display.width", 250, "display.max_colwidth", 60, "display.max_rows", 200):
-        print(data_dictionary[["variable", "role", "source_code", "unit", "transformation", "panels",
+        print(data_dictionary[["variable", "type", "role", "source_code", "unit", "transformation", "panels",
                                "missing_before_imputation_pct", "imputed_pct"]].to_string(index=False))
     print(f"\n  saved data/processed/data_dictionary.csv ({len(data_dictionary)} variables)")
 
@@ -1076,8 +1256,12 @@ def save_data_dictionary(panel_stage1: pd.DataFrame, panel_stage2: pd.DataFrame,
 # Main
 # --------------------------------------------------------------------------- #
 def main() -> None:
+    """Build the panels from the cached pulls, following the ten preparation rules in the docstring above."""
     PROCESSED_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    TABLES_DIR.mkdir(parents=True, exist_ok=True)
     row_counts = []   # (panel, step, rows)
+    # Checks and counts that the report quotes (saved as outputs/tables/panel_summary.json).
+    summary = {"target_missing": {}, "rows_dropped_predictor_not_published": {}}
 
     print_section("NUTS LOOKUP (GISCO NUTS 2024, level 2)")
     lookup = load_nuts_lookup()
@@ -1099,8 +1283,10 @@ def main() -> None:
     print_section("RULE 6(a): REGION-YEARS WITH A PUBLISHED TARGET")
     target_long = join_grids(matrix_to_long(harmonised[TARGET_NAME]["values"], TARGET_NAME),
                              matrix_to_long(harmonised[TARGET_NAME]["flags"], "target_flag"))
-    stage1_rows = start_panel(target_long, STAGE1_TARGET_YEARS, "stage 1", row_counts)
-    stage2_rows = start_panel(target_long, STAGE2_TARGET_YEARS, "stage 2", row_counts)
+    # Same-year total unemployment, only to describe the rows that drop out (it enters no panel).
+    target_long = join_grids(target_long, matrix_to_long(harmonised[TOTAL_UNEMPLOYMENT_NAME]["values"], TOTAL_UNEMPLOYMENT_NAME))
+    stage1_rows = start_panel(target_long, STAGE1_TARGET_YEARS, "stage 1", row_counts, summary)
+    stage2_rows = start_panel(target_long, STAGE2_TARGET_YEARS, "stage 2", row_counts, summary)
     print("  stage 1 rows per target year: "
           + ", ".join(f"{year}: {count}" for year, count in stage1_rows["year"].value_counts().sort_index().items()))
     print(f"  regions with no target value in any year (never in the panel): {sorted(set(regions) - set(stage1_rows['geo']))}")
@@ -1124,9 +1310,9 @@ def main() -> None:
     side_tables = build_target_side_tables(harmonised, lookup)
     stage1_features = build_lagged_feature_table(harmonised, stage1_indicators)
     stage2_features = build_lagged_feature_table(harmonised, stage1_indicators + stage2_only_indicators)
-    panel_stage1 = assemble_panel(stage1_rows, stage1_features, side_tables, stage1_indicators, "stage 1", row_counts)
-    panel_stage2 = assemble_panel(stage2_rows, stage2_features, side_tables, stage1_indicators + stage2_only_indicators,
-                                  "stage 2", row_counts)
+    stage2_indicators = stage1_indicators + stage2_only_indicators
+    panel_stage1 = assemble_panel(stage1_rows, stage1_features, side_tables, stage1_indicators, "stage 1", row_counts, summary)
+    panel_stage2 = assemble_panel(stage2_rows, stage2_features, side_tables, stage2_indicators, "stage 2", row_counts, summary)
 
     # Forward-prediction rows: 2025 features for every region, target year 2026 (no target yet).
     forecast_rows = pd.DataFrame({"geo": regions, "year": FORECAST_TARGET_YEAR}).merge(
@@ -1136,7 +1322,29 @@ def main() -> None:
                                      f"forecast {FORECAST_TARGET_YEAR}: lagged target ({FORECAST_TARGET_YEAR - 1})")
     forecast_rows = merge_and_report(forecast_rows, stage2_features,
                                      f"forecast {FORECAST_TARGET_YEAR}: {FORECAST_TARGET_YEAR - 1} features")
-    check_leakage({"panel_stage1": panel_stage1, "panel_stage2": panel_stage2})
+    # A region without a published total unemployment rate keeps its row here, with that
+    # predictor empty; 05_models_stage2.py gives it no prediction.
+    not_predictable = forecast_rows[forecast_rows[[f"{final_feature_name(ind)}_lag1" for ind in stage2_indicators]]
+                                    .isna().any(axis=1)]
+    summary["forecast_regions_without_a_predictor"] = [f"{row.region_name} ({row.geo})" for row in not_predictable.itertuples()]
+    print(f"  forecast {FORECAST_TARGET_YEAR}: {len(not_predictable)} regions lack a predictor that is not filled in from "
+          f"other regions and will get no prediction: {summary['forecast_regions_without_a_predictor']}")
+
+    print("\n  Checks on the three files:")
+    files = {"panel_stage1": panel_stage1, "panel_stage2": panel_stage2, "forecast_rows": forecast_rows}
+    # The feature columns built here must be the ones the model scripts use (lists in utils.py).
+    built_columns = {f"{final_feature_name(ind)}_lag1" for ind in stage2_indicators}
+    expected_columns = set(STRUCTURAL_FEATURES + STAGE2_EXTRA_FEATURES)
+    assert built_columns == expected_columns, (
+        "the feature columns of the panels differ from STRUCTURAL_FEATURES + STAGE2_EXTRA_FEATURES in utils.py: "
+        f"{sorted(built_columns ^ expected_columns)}")
+    summary["duplicate_region_year_keys"] = {name: int(table.duplicated(["geo", "year"]).sum()) for name, table in files.items()}
+    assert not any(summary["duplicate_region_year_keys"].values()), "a file holds a region-year more than once"
+    assert all(set(table["geo"]) <= set(regions) for table in files.values()), "a region code is not in nuts_lookup.csv"
+    print("  duplicate region-year keys: " + ", ".join(f"{name} {count}" for name, count in summary["duplicate_region_year_keys"].items()))
+    summary["lag_check"] = check_lags(files, harmonised, {"panel_stage1": stage1_indicators, "panel_stage2": stage2_indicators,
+                                                          "forecast_rows": stage2_indicators})
+    check_leakage(files)
 
     panel_stage1.to_csv(PROCESSED_DATA_DIR / "panel_stage1.csv", index=False)
     panel_stage2.to_csv(PROCESSED_DATA_DIR / "panel_stage2.csv", index=False)
@@ -1159,6 +1367,22 @@ def main() -> None:
     save_data_dictionary(panel_stage1, panel_stage2, kept_indicators, missing_rule)
     print("\n  Not in the modelling tables: neet_rate_15_29 (descriptive only), "
           f"dropped features {dropped_features}.")
+
+    print_section("SUMMARY FOR THE REPORT: MISSING VALUES AND SERIES BREAKS")
+    summary["feature_gaps"] = {"stage 1": feature_gap_summary(panel_stage1, harmonised, stage1_indicators),
+                               "stage 2": feature_gap_summary(panel_stage2, harmonised, stage2_indicators)}
+    for panel_label, gaps in summary["feature_gaps"].items():
+        print(f"  {panel_label}: {gaps['imputed_cells']:,} of {gaps['feature_cells']:,} feature cells imputed "
+              f"({gaps['imputed_cells_pct']:.1f}%); {gaps['withheld_cells']:,} of them ({gaps['withheld_pct_of_imputed']:.0f}%) "
+              f"are estimates Eurostat withheld for low reliability; {gaps['rows_with_an_imputed_feature_pct']:.1f}% of rows "
+              "have at least one imputed feature")
+    summary["series_breaks_in_latest_feature_year"] = series_breaks_in_latest_year(harmonised, kept_indicators)
+    for row in summary["series_breaks_in_latest_feature_year"]:
+        print(f"  break in series, {row['year']}: {row['label']}, {row['country_name']} ({row['regions']} regions), mean change "
+              f"{row['mean_change_points']:+.1f} points = {row['mean_change_in_sd']:+.1f} standard deviations"
+              + (" <- notable" if row["notable"] else ""))
+    (TABLES_DIR / "panel_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    print("  saved outputs/tables/panel_summary.json")
 
 
 if __name__ == "__main__":

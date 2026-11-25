@@ -13,32 +13,36 @@ Design
     Sample          region-years with a target and a lagged target (same rule as Stage 1).
     Split           train on target year 2024, test on 2025. GroupKFold (5 folds by region)
                     on the pooled 2024-2025 rows measures generalisation to unseen regions.
-    Tuning          there is no validation year, so hyperparameters are chosen by GroupKFold
-                    inside the 2024 training rows. The 2025 test rows are never used.
-    Feature sets    without AI/OJA   the Stage 1 features (lag-1) and country
-                    with AI/OJA      the same plus ai_ent_share and the ICT-specialist share
+    Tuning          there is no validation year, so hyperparameters are chosen by 5-fold
+                    cross-validation on the 2024 training rows (every region has one row
+                    there, so each fold holds out whole regions). The 2025 test rows are
+                    never used.
+    Feature sets    without AI/job ads   the Stage 1 features (lag-1) and country
+                    with AI/job ads      the same plus ai_ent_share and the ICT-specialist share
                                      of online job ads; tree models also get ai_granularity
                                      (NUTS2 / NUTS1 / national)
                     Year and the COVID flag are left out: both are constant in a one-year
                     training sample.
     Comparison      every model is fitted with and without the two features on exactly the
                     same rows; the difference in test RMSE gets a bootstrap interval.
-    Preferred       two steps. (1) A model keeps the AI and OJA features only if they lower
-                    its test RMSE reliably (bootstrap interval of the change below zero).
-                    (2) Among the resulting candidates the rule of Stage 1 applies: lowest
-                    test RMSE, interpretability as the tiebreaker. The script also reports how
+    Preferred       two steps. (1) A model keeps the AI and job-ad features only if they
+                    lower its test RMSE significantly (95% bootstrap interval of the change
+                    below zero). (2) Among the resulting candidates the rule of Stage 1
+                    applies: lowest test RMSE, interpretability as the tiebreaker, then the
+                    lower GroupKFold RMSE. The script also reports how
                     close the best candidate of another model family is, how much a forest's
                     test RMSE moves with the random seed, and how much the forecast would
                     differ with that other candidate.
     Forecast        the preferred Stage 2 model is refitted on both years (2024-2025) and
-                    applied to the 2025 features to predict 2026 for every region. The band
-                    around a prediction is proportional to it, because errors grow with the
-                    level of unemployment.
+                    applied to the 2025 features to predict 2026. A region whose total
+                    unemployment rate is not published gets no prediction. The band around
+                    a prediction is proportional to it, because errors grow with the level
+                    of unemployment.
 
 Writes (outputs/tables/)
-    tab_29_stage2_model_comparison          with vs without AI and OJA features
+    tab_29_stage2_model_comparison          with vs without AI and job-ad features
     tab_30_stage2_hyperparameters
-    tab_31_stage2_permutation_importance    where AI and OJA rank on the 2025 test set
+    tab_31_stage2_permutation_importance    where AI and job-ad features rank on the 2025 test set
     tab_32_stage2_sensitivity_without_country
     tab_33_stage2_error_direction
     tab_34_forecast_2026_by_region          the stakeholder-facing prediction (CSV and Markdown)
@@ -59,10 +63,13 @@ import pandas as pd
 from sklearn.inspection import partial_dependence, permutation_importance
 
 from modelling import (
+    BOOTSTRAP_REPETITIONS,
     HIGH_NEED_QUANTILE,
     LINEAR_MODELS,
     MODEL_KEYS,
     MODEL_LABELS,
+    PARTIAL_DEPENDENCE_GRID_POINTS,
+    PARTIAL_DEPENDENCE_PERCENTILES,
     PERMUTATION_REPEATS,
     SEED_CHECK_REPETITIONS,
     STAGE1_SPECIFICATIONS,
@@ -73,14 +80,17 @@ from modelling import (
     build_pipeline,
     country_mean_prediction,
     error_direction_row,
+    fit_and_predict,
     group_kfold_metrics,
     persistence_prediction,
     rank_by_importance,
     regression_metrics,
+    transformed_feature_names,
     tune_with_group_kfold,
 )
 from utils import (
     AI_GRANULARITY_COLUMN,
+    EU27_COUNTRY_NAMES,
     COLOR_BLUE,
     COLOR_ORANGE,
     COLOR_TEXT,
@@ -99,8 +109,11 @@ from utils import (
     TARGET_COLUMN,
     apply_plot_style,
     feature_label,
+    format_parameters,
     in_sentence,
+    join_names,
     print_section,
+    require_file,
     save_figure,
     save_table,
     write_caption,
@@ -114,11 +127,18 @@ TRAIN_YEAR, TEST_YEAR = STAGE2_TRAIN_YEAR, STAGE2_TEST_YEAR
 OBSERVED_YEAR = FORECAST_TARGET_YEAR - 1     # year of the features behind the forecast
 SPECIFICATIONS = ["structural", "autoregressive"]
 FEATURE_SETS = ["without_ai_oja", "with_ai_oja"]
-FEATURE_SET_LABELS = {"without_ai_oja": "without AI and OJA features", "with_ai_oja": "with AI and OJA features"}
+FEATURE_SET_LABELS = {"without_ai_oja": "without AI and job-ad features", "with_ai_oja": "with AI and job-ad features"}
 INTERVAL_COVERAGE = 0.80      # share of the test errors covered by the forecast band
 # A change in RMSE smaller than this is rounding noise, not an effect: a tree that never
 # splits on the added features gives the same predictions up to the 15th decimal.
 UNCHANGED_TOLERANCE = 0.0005
+# A change in RMSE below this size is called negligible: it is about what a different random
+# seed does to the test RMSE of a forest (measured by forest_seed_spread).
+NEGLIGIBLE_CHANGE = 0.01
+PERCENTILES_TEXT = (f"{100 * PARTIAL_DEPENDENCE_PERCENTILES[0]:.0f}th to "
+                    f"{100 * PARTIAL_DEPENDENCE_PERCENTILES[1]:.0f}th percentile")
+# The forecast table names its columns after the two years of this edition
+# (observed_2025, predicted_2026, ...); 06_figures_maps.py and 07_report_inputs.py read them by name.
 LEVEL_GROUPS = ["lowest third", "middle third", "highest third"]   # of the predicted rates
 
 
@@ -185,13 +205,11 @@ def evaluate_baselines(rows: dict) -> dict:
 def fit_configuration(rows: dict, specification: str, feature_set: str, model_key: str) -> dict:
     """Tune inside the training year, cross-validate on the pooled rows, test on 2025."""
     numeric, categorical = feature_lists(specification, feature_set, model_key)
-    feature_columns = numeric + categorical
     parameters, grid_table = tune_with_group_kfold(
         model_key, STAGE2_PARAMETER_GRIDS[model_key], numeric, categorical, rows["train"], TARGET_COLUMN)
     pooled_cross_validation = group_kfold_metrics(model_key, parameters, numeric, categorical, rows["pooled"], TARGET_COLUMN)
-    pipeline = build_pipeline(model_key, numeric, categorical, parameters)
-    pipeline.fit(rows["train"][feature_columns], rows["train"][TARGET_COLUMN])
-    test_prediction = pipeline.predict(rows["test"][feature_columns])
+    pipeline, test_prediction = fit_and_predict(model_key, parameters, numeric, categorical,
+                                                rows["train"], rows["test"], TARGET_COLUMN)
     return {
         "parameters": parameters, "grid_points": len(grid_table), "tuning_cv_rmse": float(grid_table["cv_rmse"].min()),
         "group_kfold": pooled_cross_validation, "test": regression_metrics(rows["test"][TARGET_COLUMN], test_prediction),
@@ -214,7 +232,7 @@ def fit_all_configurations(rows: dict) -> dict:
 
 
 def comparison_table(results: dict, baselines: dict, test_rows: pd.DataFrame) -> pd.DataFrame:
-    """One row per specification x model: test and GroupKFold error without and with AI/OJA."""
+    """One row per specification x model: test and GroupKFold error without and with AI/job ads."""
     actual, regions = test_rows[TARGET_COLUMN].to_numpy(), test_rows["geo"].to_numpy()
     persistence_rmse = baselines["persistence"]["test"]["rmse"]
     table_rows = []
@@ -229,7 +247,8 @@ def comparison_table(results: dict, baselines: dict, test_rows: pd.DataFrame) ->
                 "test_rmse_without": without["test"]["rmse"], "test_rmse_with": with_features["test"]["rmse"],
                 "rmse_change_from_adding_ai_oja": with_features["test"]["rmse"] - without["test"]["rmse"],
                 "change_ci95_low": interval_low, "change_ci95_high": interval_high,
-                "reliable_improvement": "yes" if interval_high < 0 else "no",
+                "significant_improvement": "yes" if interval_high < 0 else "no",
+                "tuned_parameters_differ": "yes" if with_features["parameters"] != without["parameters"] else "no",
                 "test_mae_without": without["test"]["mae"], "test_mae_with": with_features["test"]["mae"],
                 "test_r2_without": without["test"]["r2"], "test_r2_with": with_features["test"]["r2"],
                 "group_kfold_rmse_without": without["group_kfold"]["rmse"],
@@ -245,7 +264,7 @@ def comparison_table(results: dict, baselines: dict, test_rows: pd.DataFrame) ->
 
 
 def summarise_effect(comparison: pd.DataFrame) -> dict:
-    """In how many of the model and specification combinations do the AI and OJA features help?"""
+    """In how many of the model and specification combinations do the AI and job-ad features help?"""
     test_direction = comparison["test_rmse_direction"].value_counts()
     cross_validation_direction = comparison["group_kfold_direction"].value_counts()
     return {
@@ -253,50 +272,86 @@ def summarise_effect(comparison: pd.DataFrame) -> dict:
         "test_rmse_lower": int(test_direction.get("lower", 0)),
         "test_rmse_unchanged": int(test_direction.get("unchanged", 0)),
         "test_rmse_higher": int(test_direction.get("higher", 0)),
-        "reliable_improvements": int((comparison["reliable_improvement"] == "yes").sum()),
+        "significant_improvements": int((comparison["significant_improvement"] == "yes").sum()),
         "mean_change_test_rmse": float(comparison["rmse_change_from_adding_ai_oja"].mean()),
+        # The median is the figure to quote: one tuning flip can move the mean of ten changes.
+        "median_change_test_rmse": float(comparison["rmse_change_from_adding_ai_oja"].median()),
+        "negligible_changes": int((comparison["rmse_change_from_adding_ai_oja"].abs() < NEGLIGIBLE_CHANGE).sum()),
+        "negligible_change_points": NEGLIGIBLE_CHANGE,
         "min_change_test_rmse": float(comparison["rmse_change_from_adding_ai_oja"].min()),
         "max_change_test_rmse": float(comparison["rmse_change_from_adding_ai_oja"].max()),
         "group_kfold_lower": int(cross_validation_direction.get("lower", 0)),
         "group_kfold_unchanged": int(cross_validation_direction.get("unchanged", 0)),
         "group_kfold_higher": int(cross_validation_direction.get("higher", 0)),
         "mean_change_group_kfold_rmse": float(comparison["group_kfold_change"].mean()),
+        "median_change_group_kfold_rmse": float(comparison["group_kfold_change"].median()),
     }
+
+
+def explain_largest_increase(results: dict, comparison: pd.DataFrame) -> str:
+    """One sentence on the largest increase in test RMSE, if it comes with a different tuned setting.
+
+    Tuning is done separately with and without the two features. If it picks another tree
+    size although the tree never splits on the added features, the change in RMSE is an
+    effect of the tuning, not of the features, and the caption has to say so.
+    """
+    worst = comparison.loc[comparison["rmse_change_from_adding_ai_oja"].idxmax()]
+    if worst["rmse_change_from_adding_ai_oja"] <= UNCHANGED_TOLERANCE or worst["tuned_parameters_differ"] == "no":
+        return ""
+    model_key = next(key for key in MODEL_KEYS if MODEL_LABELS[key] == worst["model"])
+    with_entry = results[(worst["specification"], "with_ai_oja", model_key)]
+    without_entry = results[(worst["specification"], "without_ai_oja", model_key)]
+    sentence = (f"The largest increase ({in_sentence(worst['model'])}, {worst['specification']}) comes with a different "
+                f"tuned setting ({format_parameters(with_entry['parameters'])} with the two features, "
+                f"{format_parameters(without_entry['parameters'])} without)")
+    if model_key == "decision_tree":
+        tree = with_entry["pipeline"].named_steps["model"]
+        names = transformed_feature_names(with_entry["pipeline"])
+        split_features = {names[index] for index in tree.tree_.feature if index >= 0}
+        if not split_features & set(STAGE2_EXTRA_FEATURES + [AI_GRANULARITY_COLUMN]):
+            return sentence + (", and that tree does not split on the added features at all: the change comes from "
+                               "the tuning, not from the features.")
+    return sentence + ", so it reflects the tuning as much as the features."
 
 
 def select_preferred_configuration(results: dict, comparison: pd.DataFrame, baselines: dict,
                                    test_rows: pd.DataFrame) -> dict:
     """Choose the preferred Stage 2 model in two steps.
 
-    1. Feature set. A model keeps the AI and OJA features only if adding them lowers its
-       test RMSE reliably (95% bootstrap interval of the change below zero). This is the
-       question of the stage, and two extra features that have not earned their place
+    1. Feature set. A model keeps the AI and job-ad features only if adding them lowers its
+       test RMSE significantly (95% bootstrap interval of the change below zero). This is
+       the question of the stage, and two extra features that have not earned their place
        should not be in the model that produces the forecast.
     2. Model. Among the resulting candidates (one per model and specification) the rule of
        Stage 1 applies: lowest test RMSE; candidates within TIE_TOLERANCE count as tied, and
-       then the more interpretable model wins, then a reliable gain over persistence, then
-       the lower GroupKFold RMSE.
+       then the more interpretable model wins, then the lower GroupKFold RMSE.
+
+    Reported next to the choice, without deciding it: whether the gain of the preferred
+    model over persistence is significant, and the bootstrap interval of its difference to
+    the best candidate of another model family.
     """
     actual, regions = test_rows[TARGET_COLUMN].to_numpy(), test_rows["geo"].to_numpy()
-    reliable_gain_from_features = comparison.set_index(["specification", "model"])["reliable_improvement"] == "yes"
+    significant_gain_from_features = comparison.set_index(["specification", "model"])["significant_improvement"] == "yes"
     candidates = [
-        (specification, "with_ai_oja" if reliable_gain_from_features[(specification, MODEL_LABELS[model_key])]
+        (specification, "with_ai_oja" if significant_gain_from_features[(specification, MODEL_LABELS[model_key])]
          else "without_ai_oja", model_key)
         for specification in SPECIFICATIONS for model_key in MODEL_KEYS]
     best_rmse = min(results[key]["test"]["rmse"] for key in candidates)
     tied = [key for key in candidates if results[key]["test"]["rmse"] - best_rmse <= TIE_TOLERANCE]
     facts = {}
     for key in tied:
-        _, interval_high = bootstrap_rmse_difference(
+        interval_low, interval_high = bootstrap_rmse_difference(
             actual, results[key]["test_prediction"], baselines["persistence"]["test_prediction"], regions)
-        facts[key] = {"reliably_better_than_persistence": bool(interval_high < 0), "ci95_high_vs_persistence": interval_high}
-    preferred = min(tied, key=lambda key: (
-        MODEL_KEYS.index(key[2]), not facts[key]["reliably_better_than_persistence"], results[key]["group_kfold"]["rmse"]))
+        facts[key] = {"significantly_better_than_persistence": bool(interval_high < 0),
+                      "ci95_low_vs_persistence": interval_low, "ci95_high_vs_persistence": interval_high}
+    preferred = min(tied, key=lambda key: (MODEL_KEYS.index(key[2]), results[key]["group_kfold"]["rmse"]))
     # The closest candidate of another model family: how much depends on the choice of family?
     runner_up = min((key for key in candidates if key[2] != preferred[2]), key=lambda key: results[key]["test"]["rmse"])
+    runner_up_interval = bootstrap_rmse_difference(
+        actual, results[preferred]["test_prediction"], results[runner_up]["test_prediction"], regions)
 
     return {"key": preferred, "tied": tied, "facts": facts, "candidates": candidates, "runner_up": runner_up,
-            "best_rmse": best_rmse}
+            "runner_up_interval": runner_up_interval, "best_rmse": best_rmse}
 
 
 def forest_seed_spread(rows: dict, results: dict, configuration: tuple) -> dict | None:
@@ -324,7 +379,7 @@ def selection_sentence(results: dict, selection: dict, seed_spread: dict | None)
     preferred_rmse, runner_up_rmse = results[preferred]["test"]["rmse"], results[runner_up]["test"]["rmse"]
     gap = runner_up_rmse - preferred_rmse
     candidates_with_features = sum(key[1] == "with_ai_oja" for key in candidates)
-    sentence = (f"A model keeps the AI and OJA features only if they lower its test RMSE reliably, which is the case for "
+    sentence = (f"A model keeps the AI and job-ad features only if they lower its test RMSE significantly, which is the case for "
                 f"{candidates_with_features} of the {len(candidates)} model and specification combinations. Among the "
                 f"resulting {len(candidates)} candidates the preferred Stage 2 model is {in_sentence(describe(preferred))} "
                 f"(test RMSE {preferred_rmse:.3f} points)")
@@ -333,9 +388,17 @@ def selection_sentence(results: dict, selection: dict, seed_spread: dict | None)
     else:
         sentence += (f": {len(tied)} candidates are within {TIE_TOLERANCE} points of the lowest test RMSE "
                      f"({selection['best_rmse']:.3f}) and it is chosen among them by the tiebreakers, in this order: more "
-                     f"interpretable model, reliable gain over persistence, lower GroupKFold RMSE.")
+                     f"interpretable model, lower GroupKFold RMSE.")
+    preferred_facts = selection["facts"][preferred]
+    sentence += (f" Its gain over persistence is {'' if preferred_facts['significantly_better_than_persistence'] else 'not '}"
+                 f"statistically significant (95% bootstrap interval of the RMSE difference "
+                 f"{preferred_facts['ci95_low_vs_persistence']:+.2f} to {preferred_facts['ci95_high_vs_persistence']:+.2f}).")
+    interval_low, interval_high = selection["runner_up_interval"]
+    families_differ = interval_high < 0 or interval_low > 0
     sentence += (f" The best candidate of another model family is {in_sentence(describe(runner_up))} with "
-                 f"{runner_up_rmse:.3f}, {abs(gap):.3f} points {'behind' if gap > 0 else 'ahead'}.")
+                 f"{runner_up_rmse:.3f}, {abs(gap):.3f} points {'behind' if gap > 0 else 'ahead'}; the difference between "
+                 f"the two is {'' if families_differ else 'not '}statistically significant (interval "
+                 f"{interval_low:+.2f} to {interval_high:+.2f}).")
     if seed_spread is not None:
         sentence += (f" Refitted with {seed_spread['seeds']} other random seeds, the preferred forest has a test RMSE between "
                      f"{seed_spread['min_rmse']:.3f} and {seed_spread['max_rmse']:.3f}.")
@@ -352,8 +415,9 @@ def selection_sentence(results: dict, selection: dict, seed_spread: dict | None)
 # --------------------------------------------------------------------------- #
 # Figures
 # --------------------------------------------------------------------------- #
-def figure_with_vs_without(comparison: pd.DataFrame, baselines: dict, effect: dict) -> None:
-    """fig_12: test RMSE of each model without and with the AI and OJA features."""
+def figure_with_vs_without(comparison: pd.DataFrame, baselines: dict, effect: dict, largest_increase_note: str,
+                           ai_shift: dict) -> None:
+    """fig_12: test RMSE of each model without and with the AI and job-ad features."""
     persistence_rmse = baselines["persistence"]["test"]["rmse"]
     models = [MODEL_LABELS[key] for key in MODEL_KEYS]
     figure, axes = plt.subplots(1, 2, figsize=(11.5, 4.0), sharex=True, sharey=True)
@@ -380,9 +444,9 @@ def figure_with_vs_without(comparison: pd.DataFrame, baselines: dict, effect: di
     axes[0].text(persistence_rmse + 0.04, -0.68, f"persistence {persistence_rmse:.2f}", fontsize=8.5, va="center", color=COLOR_TEXT)
     handles = [
         Line2D([], [], marker="o", linestyle="", markersize=8, markerfacecolor="white", markeredgecolor=COLOR_TEXT_MUTED,
-               markeredgewidth=1.6, label="without AI and OJA features"),
+               markeredgewidth=1.6, label="without AI and job-ad features"),
         Line2D([], [], marker="o", linestyle="", markersize=8, markerfacecolor=COLOR_BLUE, markeredgecolor="white",
-               label="with AI and OJA features"),
+               label="with AI and job-ad features"),
     ]
     axes[1].legend(handles=handles, loc="lower right")
     figure.suptitle("Stage 2: does adding enterprise AI adoption and ICT job-ad share reduce the test error?\n"
@@ -404,39 +468,59 @@ def figure_with_vs_without(comparison: pd.DataFrame, baselines: dict, effect: di
         splits on them) and raises it in {effect['test_rmse_higher']}; the changes range from
         {largest_gain['rmse_change_from_adding_ai_oja']:+.2f} points ({in_sentence(largest_gain['model'])},
         {largest_gain['specification']}) to {largest_loss['rmse_change_from_adding_ai_oja']:+.2f}
-        ({in_sentence(largest_loss['model'])}, {largest_loss['specification']}), with a mean of
-        {effect['mean_change_test_rmse']:+.2f}. The 95% bootstrap interval of the change lies
-        entirely below zero for {effect['reliable_improvements']} of the {effect['combinations']} combinations. Under
+        ({in_sentence(largest_loss['model'])}, {largest_loss['specification']}), with a median of
+        {effect['median_change_test_rmse']:+.3f}; {effect['negligible_changes']} of the {effect['combinations']} changes are
+        smaller than {NEGLIGIBLE_CHANGE} points, which is about what a different random seed does to a forest.
+        {largest_increase_note} The change is statistically significant (95% bootstrap interval, test regions redrawn
+        {BOOTSTRAP_REPETITIONS:,} times, entirely below zero) for {effect['significant_improvements']} of the
+        {effect['combinations']} combinations. Under
         GroupKFold by region on the pooled {TRAIN_YEAR}-{TEST_YEAR} rows the two features lower the RMSE in
         {effect['group_kfold_lower']} combinations, leave it unchanged in {effect['group_kfold_unchanged']} and
-        raise it in {effect['group_kfold_higher']} (mean change {effect['mean_change_group_kfold_rmse']:+.2f} points).
-        The vertical line is the persistence baseline ({baselines['persistence']['test']['rmse']:.2f} points).""",
+        raise it in {effect['group_kfold_higher']} (median change {effect['median_change_group_kfold_rmse']:+.3f} points).
+        The vertical line is the persistence baseline ({baselines['persistence']['test']['rmse']:.2f} points).
+        What the test can show is limited: enterprise AI adoption rose from {ai_shift['mean_train']:.1f}% in the
+        feature year of the training rows to {ai_shift['mean_test']:.1f}% in that of the test rows, and
+        {ai_shift['test_rows_above_train_max_pct']:.0f}% of the test regions lie above every training value, so the
+        comparison shows whether one year's differences between regions carry over to the next, not whether rising
+        AI adoption changes youth unemployment. In {ai_shift['regions_changing_level']} of the
+        {ai_shift['regions_in_both_years']} regions present in both years the AI figure also changes its territorial
+        level ({ai_shift['countries_changing_level']}).""",
     )
 
 
-def figure_partial_dependence(pooled_rows: pd.DataFrame, pooled_models: dict, model_key: str) -> dict:
-    """fig_13: partial dependence on AI adoption and the ICT-specialist job-ad share."""
+def figure_partial_dependence(pooled_rows: pd.DataFrame, pooled_models: dict, model_key: str, typical_error: float) -> dict:
+    """fig_13: partial dependence on AI adoption and the ICT-specialist job-ad share.
+
+    The vertical axis spans one test RMSE ('typical_error') above and below the average
+    prediction, so that a response can be read against the typical error of the model.
+    """
     panels = [("ai_ent_share_lag1", "Enterprises using AI in t-1 (% of enterprises with 10+ employees)"),
               ("oja_ict_specialist_share_lag1", "ICT-specialist share of online job ads in t-1 (%)")]
     figure, axes = plt.subplots(1, 2, figsize=(10.5, 4.2), sharey=True)
-    ranges = {}
+    ranges, plotted_values = {}, []
     for axis, (feature, axis_label) in zip(axes, panels):
         for specification, color in (("structural", COLOR_BLUE), ("autoregressive", COLOR_ORANGE)):
             entry = pooled_models[specification]
             dependence = partial_dependence(entry["pipeline"], pooled_rows[entry["numeric"] + entry["categorical"]],
-                                            features=[feature], kind="average", grid_resolution=40)
+                                            features=[feature], kind="average", percentiles=PARTIAL_DEPENDENCE_PERCENTILES,
+                                            grid_resolution=PARTIAL_DEPENDENCE_GRID_POINTS)
             average = dependence["average"][0]
+            plotted_values.append(average)
             axis.plot(dependence["grid_values"][0], average, color=color, linewidth=2, label=f"{specification} specification")
             ranges[(feature, specification)] = (float(average.max() - average.min()), float(average[-1] - average[0]))
         # Deciles of the feature as a rug along the bottom edge (x in data units, y in axis units).
         deciles = np.quantile(pooled_rows[feature], np.arange(0.1, 1.0, 0.1))
         axis.plot(deciles, np.full(9, 0.03), "|", color=COLOR_TEXT_MUTED, markersize=9, transform=axis.get_xaxis_transform())
         axis.set_xlabel(axis_label)
+    centre = float(np.mean(np.concatenate(plotted_values)))
+    axes[0].set_ylim(centre - typical_error, centre + typical_error)
     axes[0].set_ylabel("Average predicted youth unemployment rate (%)")
     axes[0].set_title("Enterprise AI adoption")
     axes[1].set_title("Digital labour demand")
-    axes[1].legend(loc="best")
-    figure.suptitle(f"{MODEL_LABELS[model_key]} with AI and OJA features, fitted on target years {TRAIN_YEAR}-{TEST_YEAR}",
+    axes[1].legend(loc="upper right")
+    axes[0].text(0.02, 0.96, f"vertical axis: average prediction ± one test RMSE ({typical_error:.1f} points)",
+                 transform=axes[0].transAxes, fontsize=8, color=COLOR_TEXT_MUTED, va="top")
+    figure.suptitle(f"{MODEL_LABELS[model_key]} with AI and job-ad features, fitted on target years {TRAIN_YEAR}-{TEST_YEAR}",
                     x=0.01, ha="left", fontsize=10, color=COLOR_TEXT_MUTED)
     figure.tight_layout()
     save_figure(figure, "fig_13_stage2_partial_dependence_ai_oja")
@@ -444,10 +528,10 @@ def figure_partial_dependence(pooled_rows: pd.DataFrame, pooled_models: dict, mo
 
 
 # --------------------------------------------------------------------------- #
-# Interpretation of the AI and OJA features
+# Interpretation of the AI and job-ad features
 # --------------------------------------------------------------------------- #
 def permutation_importance_table(rows: dict, results: dict, model_key: str) -> pd.DataFrame:
-    """Permutation importance on the 2025 test set of the models WITH the AI and OJA features."""
+    """Permutation importance on the 2025 test set of the models WITH the AI and job-ad features."""
     importance_parts = []
     for specification in SPECIFICATIONS:
         entry = results[(specification, "with_ai_oja", model_key)]
@@ -467,7 +551,7 @@ def permutation_importance_table(rows: dict, results: dict, model_key: str) -> p
         stage2_features = table[table["feature"].isin(STAGE2_EXTRA_FEATURES + [AI_GRANULARITY_COLUMN])]
         print(f"  {specification} ({MODEL_LABELS[model_key]}): top 5 = "
               + "; ".join(f"{row.label} +{row.rmse_increase:.2f}" for row in table.head(5).itertuples()))
-        print("    AI and OJA features: "
+        print("    AI and job-ad features: "
               + "; ".join(f"{row.label}: rank {row.rank} of {len(table)}, RMSE increase {row.rmse_increase:+.3f}"
                           for row in stage2_features.itertuples()))
     importance_table = pd.concat(importance_parts, ignore_index=True)
@@ -488,9 +572,9 @@ def sensitivity_without_country(rows: dict, results: dict, model_key: str) -> pd
         prediction = {}
         for feature_set in FEATURE_SETS:
             numeric, categorical = feature_lists(specification, feature_set, model_key, with_country=False)
-            pipeline = build_pipeline(model_key, numeric, categorical, results[(specification, feature_set, model_key)]["parameters"])
-            pipeline.fit(rows["train"][numeric + categorical], rows["train"][TARGET_COLUMN])
-            prediction[feature_set] = pipeline.predict(rows["test"][numeric + categorical])
+            _, prediction[feature_set] = fit_and_predict(
+                model_key, results[(specification, feature_set, model_key)]["parameters"], numeric, categorical,
+                rows["train"], rows["test"], TARGET_COLUMN)
         rmse_without = regression_metrics(actual, prediction["without_ai_oja"])["rmse"]
         rmse_with = regression_metrics(actual, prediction["with_ai_oja"])["rmse"]
         interval_low, interval_high = bootstrap_rmse_difference(
@@ -510,14 +594,15 @@ def sensitivity_without_country(rows: dict, results: dict, model_key: str) -> pd
 
 def partial_dependence_figure_and_caption(rows: dict, results: dict, model_key: str, importance_table: pd.DataFrame,
                                           ai_regional_share_pct: float) -> None:
-    """fig_13 and its caption, for the models with AI and OJA refitted on both years."""
+    """fig_13 and its caption, for the models with AI and job-ad features refitted on both years."""
     pooled_models = {}
     for specification in SPECIFICATIONS:
         entry = results[(specification, "with_ai_oja", model_key)]
-        pipeline = build_pipeline(model_key, entry["numeric"], entry["categorical"], entry["parameters"])
-        pipeline.fit(rows["pooled"][entry["numeric"] + entry["categorical"]], rows["pooled"][TARGET_COLUMN])
+        pipeline, _ = fit_and_predict(model_key, entry["parameters"], entry["numeric"], entry["categorical"],
+                                      rows["pooled"], rows["pooled"], TARGET_COLUMN)
         pooled_models[specification] = {"pipeline": pipeline, "numeric": entry["numeric"], "categorical": entry["categorical"]}
-    dependence_ranges = figure_partial_dependence(rows["pooled"], pooled_models, model_key)
+    typical_error = max(results[(specification, "with_ai_oja", model_key)]["test"]["rmse"] for specification in SPECIFICATIONS)
+    dependence_ranges = figure_partial_dependence(rows["pooled"], pooled_models, model_key, typical_error)
 
     def describe_range(feature: str, specification: str) -> str:
         spread, end_minus_start = dependence_ranges[(feature, specification)]
@@ -527,9 +612,10 @@ def partial_dependence_figure_and_caption(rows: dict, results: dict, model_key: 
     write_caption(
         "fig_13_stage2_partial_dependence_ai_oja",
         "Partial dependence of the Stage 2 prediction on AI adoption and the ICT-specialist job-ad share",
-        f"""Lines show the average prediction of the {in_sentence(MODEL_LABELS[model_key])} with AI and OJA
-        features when one of the two variables is varied over its 5th to 95th percentile and everything else is
-        held at its observed value (ticks mark the deciles). Across the range of enterprise AI adoption the average
+        f"""Lines show the average prediction of the {in_sentence(MODEL_LABELS[model_key])} with AI and job-ad features
+        features when one of the two variables is varied over its {PERCENTILES_TEXT} and everything else is
+        held at its observed value (ticks mark the deciles). The vertical axis spans one test RMSE
+        ({typical_error:.1f} points) above and below the average prediction. Across the range of enterprise AI adoption the average
         prediction varies by {describe_range('ai_ent_share_lag1', 'structural')} in the structural specification
         and by {describe_range('ai_ent_share_lag1', 'autoregressive')} in the autoregressive one; across the range
         of the ICT-specialist job-ad share it varies by
@@ -580,56 +666,145 @@ def band_coverage_by_level(actual: np.ndarray, predicted: np.ndarray) -> pd.Data
 def features_carried_forward(n_regions: int) -> list[str]:
     """Labels of the features whose value for the latest year is carried forward in every region,
     i.e. that are not published yet for that year."""
-    imputation_log = pd.read_csv(PROCESSED_DATA_DIR / "imputation_log.csv")
-    latest = imputation_log[(imputation_log["indicator_year"] == OBSERVED_YEAR) & (imputation_log["method"] == "carried_forward")]
+    imputation_log = pd.read_csv(require_file(PROCESSED_DATA_DIR / "imputation_log.csv", "02_build_panel.py"))
+    # 'carried_forward' is the region's own last published value; 'carried_forward_estimate'
+    # an earlier filled value carried on. Either way no figure of the year itself exists.
+    carried = imputation_log["method"].isin(["carried_forward", "carried_forward_estimate"])
+    latest = imputation_log[(imputation_log["indicator_year"] == OBSERVED_YEAR) & carried]
     carried_everywhere = latest.groupby("indicator")["geo"].nunique()
     labels = []
     for indicator in carried_everywhere.index[carried_everywhere == n_regions]:
-        column = next(name for name in (f"{indicator}_lag1", f"log_{indicator}_lag1") if name in FEATURE_LABELS)
+        column = next((name for name in (f"{indicator}_lag1", f"log_{indicator}_lag1") if name in FEATURE_LABELS), None)
+        if column is None:
+            raise KeyError(f"no label in utils.FEATURE_LABELS for the indicator '{indicator}'")
         labels.append(FEATURE_LABELS[column])
     return labels
+
+
+def band_coverage_by_flag(test_rows: pd.DataFrame, predicted: np.ndarray) -> dict:
+    """Share of test values inside the band, for values with and without Eurostat's low-reliability flag."""
+    actual = test_rows[TARGET_COLUMN].to_numpy(dtype=float)
+    low_factor, high_factor = relative_error_band(actual, predicted)
+    inside = (actual >= predicted * low_factor) & (actual <= predicted * high_factor)
+    flagged = (test_rows["target_low_reliability"] == 1).to_numpy()
+    return {"flagged_test_values": int(flagged.sum()), "flagged_inside_pct": float(100 * inside[flagged].mean()),
+            "unflagged_test_values": int((~flagged).sum()), "unflagged_inside_pct": float(100 * inside[~flagged].mean())}
+
+
+def ai_adoption_shift(rows: dict, forecast_rows: pd.DataFrame) -> dict:
+    """How far enterprise AI adoption moves between the training year, the test year and the forecast.
+
+    The with/without comparison trains on one year and tests on the next. If the AI figure
+    of the test year lies outside the range seen in training, or changes its territorial
+    level, the test says less about the feature than the bare RMSE change suggests.
+    """
+    ai_column = "ai_ent_share_lag1"
+    train, test = rows["train"], rows["test"]
+    both_years = train[["geo", AI_GRANULARITY_COLUMN]].merge(
+        test[["geo", "country", AI_GRANULARITY_COLUMN]], on="geo", suffixes=("_train", "_test"), validate="1:1")
+    changed_level = both_years[both_years[f"{AI_GRANULARITY_COLUMN}_train"] != both_years[f"{AI_GRANULARITY_COLUMN}_test"]]
+    regions_per_country = changed_level["country"].value_counts().sort_index()
+    return {
+        "mean_train": float(train[ai_column].mean()), "mean_test": float(test[ai_column].mean()),
+        "mean_forecast": float(forecast_rows[ai_column].mean()),
+        "test_rows_above_train_max_pct": float(100 * (test[ai_column] > train[ai_column].max()).mean()),
+        "regions_in_both_years": len(both_years), "regions_changing_level": len(changed_level),
+        "countries_changing_level": (join_names([f"{EU27_COUNTRY_NAMES[country]} {count}"
+                                                 for country, count in regions_per_country.items()])
+                                     if len(regions_per_country) else "no country"),
+    }
+
+
+def stage1_model_on_test_year(test_rows: pd.DataFrame, preferred_prediction: np.ndarray, stage1_summary: dict) -> dict:
+    """The preferred Stage 1 model (ten training years) against the preferred Stage 2 model
+    (one training year) on the same regions of the Stage 2 test year.
+
+    Explains why the forecast comes from the model fitted on the most recent years although
+    it uses no Stage 2 feature. The Stage 1 predictions are read from tab_28 (three decimals).
+    """
+    stage1_predictions = pd.read_csv(require_file(TABLES_DIR / "tab_28_stage1_test_predictions.csv", "04_models_stage1.py"))
+    stage1_predictions = stage1_predictions[stage1_predictions["year"] == TEST_YEAR].set_index("geo")["preferred_prediction"]
+    in_both = test_rows["geo"].isin(stage1_predictions.index).to_numpy()
+    actual = test_rows.loc[in_both, TARGET_COLUMN].to_numpy()
+    regions = test_rows.loc[in_both, "geo"].to_numpy()
+    stage1_prediction = stage1_predictions.reindex(regions).to_numpy()
+    stage2_prediction = np.asarray(preferred_prediction)[in_both]
+    interval_low, interval_high = bootstrap_rmse_difference(actual, stage2_prediction, stage1_prediction, regions)
+    return {
+        "regions": int(in_both.sum()),
+        "stage1_model": f"{stage1_summary['preferred_overall']['model_label']}, {stage1_summary['preferred_overall']['specification']}",
+        "stage1_rmse": regression_metrics(actual, stage1_prediction)["rmse"],
+        "stage1_mean_error": float(np.mean(actual - stage1_prediction)),
+        "stage2_rmse": regression_metrics(actual, stage2_prediction)["rmse"],
+        "stage2_mean_error": float(np.mean(actual - stage2_prediction)),
+        "rmse_difference_ci95_low": interval_low, "rmse_difference_ci95_high": interval_high,
+    }
+
+
+def predict_all_regions(rows: dict, results: dict, configuration: tuple, forecast_rows: pd.DataFrame) -> pd.DataFrame:
+    """Prediction, band and model label for every region under one configuration.
+
+    The configuration is refitted on both years. If it is autoregressive, regions without a
+    lagged target are predicted with its structural version. A region that lacks a
+    predictor even then (a total unemployment rate that Eurostat does not publish is never
+    filled in from other regions) gets no prediction, and the label says which figure is missing.
+    """
+    own_specification, feature_set, model_key = configuration
+    has_lagged_target = forecast_rows[LAGGED_TARGET_COLUMN].notna()
+    needs_fallback = (own_specification == "autoregressive") & ~has_lagged_target
+    output = pd.DataFrame({"prediction": np.nan, "band_low": np.nan, "band_high": np.nan, "model_used": ""},
+                          index=forecast_rows.index)
+    for specification, routed_here in ((own_specification, ~needs_fallback), ("structural", needs_fallback)):
+        key = (specification, feature_set, model_key)
+        columns = results[key]["numeric"] + results[key]["categorical"]
+        selection = routed_here & forecast_rows[columns].notna().all(axis=1)
+        if not selection.any():
+            continue
+        _, prediction = fit_and_predict(model_key, results[key]["parameters"], results[key]["numeric"],
+                                        results[key]["categorical"], rows["pooled"], forecast_rows[selection], TARGET_COLUMN)
+        # The band comes from the test errors of the same configuration trained on the first year only.
+        low_factor, high_factor = relative_error_band(rows["test"][TARGET_COLUMN], results[key]["test_prediction"])
+        output.loc[selection, "prediction"] = prediction
+        output.loc[selection, "band_low"], output.loc[selection, "band_high"] = prediction * low_factor, prediction * high_factor
+        output.loc[selection, "model_used"] = describe(key) + (
+            f" (fallback: no published {OBSERVED_YEAR} value)" if specification != own_specification else "")
+
+    structural_columns = results[("structural", feature_set, model_key)]["numeric"]
+    for row_index in output.index[output["prediction"].isna()]:
+        missing = [feature_label(column) for column in structural_columns if pd.isna(forecast_rows.at[row_index, column])]
+        output.at[row_index, "model_used"] = "no prediction (not published: " + ", ".join(missing) + ")"
+    return output
+
+
+def stage1_model_forecast(forecast_rows: pd.DataFrame, stage1_panel: pd.DataFrame, stage1_summary: dict) -> pd.Series:
+    """Cross-check: the preferred Stage 1 model, refitted on all target years with a lagged
+    target (it uses no AI or job-ad feature), applied to the same forecast features."""
+    stage1_rows = stage1_panel.dropna(subset=[LAGGED_TARGET_COLUMN])
+    model_key = stage1_summary["preferred_overall"]["model"]
+    own_specification = stage1_summary["preferred_overall"]["specification"]
+    has_lagged_target = forecast_rows[LAGGED_TARGET_COLUMN].notna()
+    usable = has_lagged_target if own_specification == "autoregressive" else pd.Series(True, index=forecast_rows.index)
+    prediction = pd.Series(np.nan, index=forecast_rows.index)
+    for specification, routed_here in ((own_specification, usable), ("structural", ~usable)):
+        numeric = STAGE1_SPECIFICATIONS[specification]
+        selection = routed_here & forecast_rows[numeric + ["country"]].notna().all(axis=1)
+        if not selection.any():
+            continue
+        _, prediction[selection] = fit_and_predict(
+            model_key, stage1_summary["tuned_parameters"][specification][model_key], numeric, ["country"],
+            stage1_rows, forecast_rows[selection], TARGET_COLUMN)
+    return prediction
 
 
 def forecast_next_year(rows: dict, results: dict, preferred_key: tuple, runner_up_key: tuple,
                        forecast_rows: pd.DataFrame, stage1_summary: dict) -> tuple[pd.DataFrame, dict]:
     """Predict the forecast year for every region with the preferred Stage 2 model.
 
-    The preferred configuration is refitted on both years. If it needs the lagged target,
-    regions without a published rate for the latest year get the structural version of the
-    same model. Two cross-checks are added: the forecast of the best candidate of another
-    model family, and that of the preferred Stage 1 model. Returns the forecast table and
+    Two cross-checks are added: the forecast of the best candidate of another model family,
+    and that of the preferred Stage 1 model. Saves tab_34 and returns the forecast table and
     the numbers quoted about it.
     """
-    has_lagged_target = forecast_rows[LAGGED_TARGET_COLUMN].notna()
-
-    def predict_all_regions(configuration: tuple) -> pd.DataFrame:
-        """Prediction, band and model label for every region under one configuration.
-
-        The configuration is refitted on both years. If it is autoregressive, regions without
-        a lagged target are predicted with its structural version.
-        """
-        own_specification, feature_set, model_key = configuration
-        needs_fallback = (own_specification == "autoregressive") & ~has_lagged_target
-        output = pd.DataFrame({"prediction": np.nan, "band_low": np.nan, "band_high": np.nan, "model_used": ""},
-                              index=forecast_rows.index)
-        for specification, selection in ((own_specification, ~needs_fallback), ("structural", needs_fallback)):
-            if not selection.any():
-                continue
-            key = (specification, feature_set, model_key)
-            columns = results[key]["numeric"] + results[key]["categorical"]
-            pipeline = build_pipeline(model_key, results[key]["numeric"], results[key]["categorical"], results[key]["parameters"])
-            pipeline.fit(rows["pooled"][columns], rows["pooled"][TARGET_COLUMN])
-            prediction = pipeline.predict(forecast_rows.loc[selection, columns])
-            # The band comes from the test errors of the same configuration trained on the first year only.
-            low_factor, high_factor = relative_error_band(rows["test"][TARGET_COLUMN], results[key]["test_prediction"])
-            output.loc[selection, "prediction"] = prediction
-            output.loc[selection, "band_low"], output.loc[selection, "band_high"] = prediction * low_factor, prediction * high_factor
-            output.loc[selection, "model_used"] = describe(key) + (
-                f" (fallback: no published {OBSERVED_YEAR} value)" if specification != own_specification else "")
-        return output
-
-    preferred_forecast = predict_all_regions(preferred_key)
-    needs_fallback = preferred_forecast["model_used"].str.contains("fallback")
+    preferred_forecast = predict_all_regions(rows, results, preferred_key, forecast_rows)
     forecast = forecast_rows[["geo", "region_name", "country", "country_name"]].copy()
     forecast["observed_2025"] = forecast_rows[LAGGED_TARGET_COLUMN]
     forecast["predicted_2026"] = preferred_forecast["prediction"]
@@ -637,52 +812,53 @@ def forecast_next_year(rows: dict, results: dict, preferred_key: tuple, runner_u
     forecast["interval_low"], forecast["interval_high"] = preferred_forecast["band_low"], preferred_forecast["band_high"]
     forecast["predicted_change_from_2025"] = forecast["predicted_2026"] - forecast["observed_2025"]
     # The same forecast under the best candidate of another model family.
-    forecast["predicted_2026_runner_up"] = predict_all_regions(runner_up_key)["prediction"]
+    forecast["predicted_2026_runner_up"] = predict_all_regions(rows, results, runner_up_key, forecast_rows)["prediction"]
 
     # Year of each region's latest published rate: a fallback region may not have had one for years.
-    stage1_panel = pd.read_csv(PROCESSED_DATA_DIR / "panel_stage1.csv")
+    stage1_panel = pd.read_csv(require_file(PROCESSED_DATA_DIR / "panel_stage1.csv", "02_build_panel.py"))
     forecast["latest_published_rate_year"] = forecast["geo"].map(stage1_panel.groupby("geo")["year"].max()).astype("Int64")
-
-    # Cross-check: the preferred Stage 1 model, refitted on all target years with a lagged
-    # target (it uses no AI or OJA feature), applied to the same features.
-    stage1_rows = stage1_panel.dropna(subset=[LAGGED_TARGET_COLUMN])
-    stage1_model_key = stage1_summary["preferred_overall"]["model"]
-    stage1_specification = stage1_summary["preferred_overall"]["specification"]
-    usable = has_lagged_target if stage1_specification == "autoregressive" else pd.Series(True, index=forecast_rows.index)
-    forecast["predicted_2026_stage1_model"] = np.nan
-    for specification, selection in ((stage1_specification, usable), ("structural", ~usable)):
-        if not selection.any():
-            continue
-        columns = STAGE1_SPECIFICATIONS[specification] + ["country"]
-        pipeline = build_pipeline(stage1_model_key, STAGE1_SPECIFICATIONS[specification], ["country"],
-                                  stage1_summary["tuned_parameters"][specification][stage1_model_key])
-        pipeline.fit(stage1_rows[columns], stage1_rows[TARGET_COLUMN])
-        forecast.loc[selection, "predicted_2026_stage1_model"] = pipeline.predict(forecast_rows.loc[selection, columns])
+    forecast["predicted_2026_stage1_model"] = stage1_model_forecast(forecast_rows, stage1_panel, stage1_summary)
 
     forecast[AI_GRANULARITY_COLUMN.replace("_lag1", "_2025")] = forecast_rows[AI_GRANULARITY_COLUMN]
     forecast["n_features_imputed_2025"] = forecast_rows["n_features_imputed"]
-    forecast["rank_predicted_2026"] = forecast["predicted_2026"].rank(ascending=False, method="min").astype(int)
-    forecast = forecast.sort_values("predicted_2026", ascending=False).reset_index(drop=True)
+    forecast["rank_predicted_2026"] = forecast["predicted_2026"].rank(ascending=False, method="min").astype("Int64")
+    forecast = forecast.sort_values(["predicted_2026", "geo"], ascending=[False, True], na_position="last").reset_index(drop=True)
     save_table(forecast, "tab_34_forecast_2026_by_region", float_format="%.2f")
 
-    both = forecast.dropna(subset=["predicted_2026", "predicted_2026_stage1_model"])
-    with_observed = forecast.dropna(subset=["observed_2025"])
-    fallback = forecast[forecast["model_used"].str.contains("fallback")]
-    preferred_band = relative_error_band(rows["test"][TARGET_COLUMN], results[preferred_key]["test_prediction"])
-    runner_up_gap = (forecast["predicted_2026"] - forecast["predicted_2026_runner_up"]).abs()
-    coverage = band_coverage_by_level(rows["test"][TARGET_COLUMN], results[preferred_key]["test_prediction"])
-    facts = {
-        "regions": len(forecast), "structural_fallback_regions": int(needs_fallback.sum()),
+    facts = forecast_facts(rows, results, preferred_key, forecast, n_regions=len(forecast_rows))
+    print_forecast_summary(forecast, facts, runner_up_key, stage1_summary)
+    return forecast, facts
+
+
+def forecast_facts(rows: dict, results: dict, preferred_key: tuple, forecast: pd.DataFrame, n_regions: int) -> dict:
+    """The numbers quoted about the forecast (saved in stage2_summary.json)."""
+    predicted = forecast.dropna(subset=["predicted_2026"])
+    not_predicted = forecast[forecast["predicted_2026"].isna()]
+    both = predicted.dropna(subset=["predicted_2026_stage1_model"])
+    with_observed = predicted.dropna(subset=["observed_2025"])
+    fallback = predicted[predicted["model_used"].str.contains("fallback")]
+    test_actual, test_prediction = rows["test"][TARGET_COLUMN], results[preferred_key]["test_prediction"]
+    preferred_band = relative_error_band(test_actual, test_prediction)
+    runner_up_gap = (predicted["predicted_2026"] - predicted["predicted_2026_runner_up"]).abs()
+    coverage = band_coverage_by_level(test_actual, test_prediction)
+    return {
+        "regions": len(predicted), "structural_fallback_regions": len(fallback),
+        "regions_without_prediction": [f"{row.region_name} ({row.geo})" for row in not_predicted.itertuples()],
+        "regions_without_prediction_reason": sorted(set(not_predicted["model_used"])),
         "fallback_regions_never_published": int(fallback["latest_published_rate_year"].isna().sum()),
         "fallback_regions_latest_rate_before_2023": int((fallback["latest_published_rate_year"] < TRAIN_YEAR - 1).sum()),
-        "mean": float(forecast["predicted_2026"].mean()), "median": float(forecast["predicted_2026"].median()),
-        "min": float(forecast["predicted_2026"].min()), "max": float(forecast["predicted_2026"].max()),
+        "mean": float(predicted["predicted_2026"].mean()), "median": float(predicted["predicted_2026"].median()),
+        "min": float(predicted["predicted_2026"].min()), "max": float(predicted["predicted_2026"].max()),
         "mean_predicted_change": float(with_observed["predicted_change_from_2025"].mean()),
+        "regions_predicted_to_rise_by_more_than_1_point": int((with_observed["predicted_change_from_2025"] > 1).sum()),
+        "regions_predicted_to_fall_by_more_than_1_point": int((with_observed["predicted_change_from_2025"] < -1).sum()),
+        "regions_with_observed_rate": len(with_observed),
         "interval_coverage": INTERVAL_COVERAGE,
         "band_low_factor": preferred_band[0], "band_high_factor": preferred_band[1],
         "band_coverage_by_level": coverage.set_index("level_group").to_dict(orient="index"),
-        "features_carried_forward": features_carried_forward(len(forecast)),
-        "runner_up_cross_check_correlation": float(forecast[["predicted_2026", "predicted_2026_runner_up"]].corr().iloc[0, 1]),
+        "band_coverage_by_flag": band_coverage_by_flag(rows["test"], np.asarray(test_prediction)),
+        "features_carried_forward": features_carried_forward(n_regions),
+        "runner_up_cross_check_correlation": float(predicted[["predicted_2026", "predicted_2026_runner_up"]].corr().iloc[0, 1]),
         "runner_up_cross_check_mean_abs_difference": float(runner_up_gap.mean()),
         "runner_up_cross_check_max_abs_difference": float(runner_up_gap.max()),
         "stage1_cross_check_correlation": float(both[["predicted_2026", "predicted_2026_stage1_model"]].corr().iloc[0, 1]),
@@ -690,46 +866,98 @@ def forecast_next_year(rows: dict, results: dict, preferred_key: tuple, runner_u
             float((both["predicted_2026"] - both["predicted_2026_stage1_model"]).abs().mean()),
     }
 
-    print(f"  {len(forecast)} regions predicted; {facts['structural_fallback_regions']} with the structural fallback "
+
+def print_forecast_summary(forecast: pd.DataFrame, facts: dict, runner_up_key: tuple, stage1_summary: dict) -> None:
+    """Console summary of the forecast."""
+    print(f"  {facts['regions']} regions predicted; {facts['structural_fallback_regions']} with the structural fallback "
           f"(no published {OBSERVED_YEAR} value; {facts['fallback_regions_never_published']} of them never had a published "
           f"rate, {facts['fallback_regions_latest_rate_before_2023']} last had one before {TRAIN_YEAR - 1})")
+    print(f"  no prediction for {len(facts['regions_without_prediction'])} regions: {facts['regions_without_prediction']} "
+          f"{facts['regions_without_prediction_reason']}")
     print(f"  predicted {FORECAST_TARGET_YEAR}: mean {facts['mean']:.2f}%, median {facts['median']:.2f}%, "
           f"range {facts['min']:.1f}% to {facts['max']:.1f}%")
-    print(f"  regions with a {OBSERVED_YEAR} value ({len(with_observed)}): mean predicted change "
+    print(f"  regions with a {OBSERVED_YEAR} value ({facts['regions_with_observed_rate']}): mean predicted change "
           f"{facts['mean_predicted_change']:+.2f} points; "
-          f"{int((with_observed['predicted_change_from_2025'] > 1).sum())} regions predicted to rise by more than 1 point, "
-          f"{int((with_observed['predicted_change_from_2025'] < -1).sum())} to fall by more than 1 point")
+          f"{facts['regions_predicted_to_rise_by_more_than_1_point']} regions predicted to rise by more than 1 point, "
+          f"{facts['regions_predicted_to_fall_by_more_than_1_point']} to fall by more than 1 point")
     print(f"  {int(INTERVAL_COVERAGE * 100)}% band from the {TEST_YEAR} test errors of the preferred model: "
-          f"{100 * (preferred_band[0] - 1):+.0f}% to {100 * (preferred_band[1] - 1):+.0f}% of the predicted rate")
+          f"{100 * (facts['band_low_factor'] - 1):+.0f}% to {100 * (facts['band_high_factor'] - 1):+.0f}% of the predicted rate")
     print("  share of test values inside the band, by third of the predicted rate:")
-    print(coverage.round(1).to_string(index=False))
+    print(pd.DataFrame(facts["band_coverage_by_level"]).T.round(1).to_string())
+    by_flag = facts["band_coverage_by_flag"]
+    print(f"  inside the band: {by_flag['flagged_inside_pct']:.0f}% of the {by_flag['flagged_test_values']} test values with "
+          f"the low-reliability flag, {by_flag['unflagged_inside_pct']:.0f}% of the {by_flag['unflagged_test_values']} others")
     print(f"  {OBSERVED_YEAR} features carried forward in every region: {facts['features_carried_forward']}")
     print(f"  cross-check with the runner-up ({describe(runner_up_key)}): correlation "
           f"{facts['runner_up_cross_check_correlation']:.3f}, mean absolute difference "
           f"{facts['runner_up_cross_check_mean_abs_difference']:.2f} points, largest "
           f"{facts['runner_up_cross_check_max_abs_difference']:.1f}")
-    print(f"  cross-check with the Stage 1 model ({MODEL_LABELS[stage1_model_key]}, {stage1_specification}): correlation "
+    print(f"  cross-check with the Stage 1 model ({stage1_summary['preferred_overall']['model_label']}, "
+          f"{stage1_summary['preferred_overall']['specification']}): correlation "
           f"{facts['stage1_cross_check_correlation']:.3f}, mean absolute difference "
           f"{facts['stage1_cross_check_mean_abs_difference']:.2f} points")
     print(f"\n  Ten highest predicted rates for {FORECAST_TARGET_YEAR}:")
     print(forecast.head(10)[["rank_predicted_2026", "geo", "region_name", "country", "observed_2025", "predicted_2026",
                              "interval_low", "interval_high"]].round(1).to_string(index=False))
-    return forecast, facts
+
+
+def baseline_table(baselines: dict) -> pd.DataFrame:
+    """The two baselines as rows of tab_29 (they have no 'with AI' version)."""
+    return pd.DataFrame([
+        {"specification": "baseline", "model": MODEL_LABELS[key], "test_rmse_without": baselines[key]["test"]["rmse"],
+         "test_mae_without": baselines[key]["test"]["mae"], "test_r2_without": baselines[key]["test"]["r2"],
+         "group_kfold_rmse_without": baselines[key]["group_kfold"]["rmse"]} for key in ("persistence", "country_mean")])
+
+
+def hyperparameter_table(results: dict) -> pd.DataFrame:
+    """tab_30: the tuned values of every configuration and the cross-validated RMSE of the tuning."""
+    return pd.DataFrame([
+        {"specification": specification, "feature_set": FEATURE_SET_LABELS[feature_set], "model": MODEL_LABELS[model_key],
+         "grid_points": entry["grid_points"],
+         "tuned_parameters": json.dumps(entry["parameters"]) if entry["parameters"] else "none (no hyperparameter)",
+         f"tuning_group_kfold_rmse_{TRAIN_YEAR}": entry["tuning_cv_rmse"]}
+        for (specification, feature_set, model_key), entry in results.items()])
+
+
+def check_inputs(panel: pd.DataFrame, forecast_rows: pd.DataFrame) -> None:
+    """Stop early if an input file is not what the models expect.
+
+    A forest or a boosted model would predict a row with a missing value without complaint,
+    so gaps are checked here instead of being discovered in the forecast.
+    """
+    panel_columns = STRUCTURAL_FEATURES + STAGE2_EXTRA_FEATURES + [AI_GRANULARITY_COLUMN, "country"]
+    assert not panel.duplicated(["geo", "year"]).any(), "panel_stage2.csv must hold one row per region and year"
+    assert not forecast_rows["geo"].duplicated().any(), "the forecast file must hold one row per region"
+    assert panel[panel_columns].notna().all().all(), "panel_stage2.csv has a missing predictor value"
+    incomplete = forecast_rows[forecast_rows[panel_columns].isna().any(axis=1)]
+    print(f"  inputs: panel {len(panel)} region-years, no duplicate key, no missing predictor; forecast file "
+          f"{len(forecast_rows)} regions, {len(incomplete)} with a predictor that is not published "
+          f"({sorted(incomplete['geo'])}): these get no prediction")
 
 
 # --------------------------------------------------------------------------- #
 # Main
 # --------------------------------------------------------------------------- #
 def main() -> None:
-    panel = pd.read_csv(PROCESSED_DATA_DIR / "panel_stage2.csv")
-    forecast_rows = pd.read_csv(PROCESSED_DATA_DIR / "panel_stage2_forecast_2026.csv")
-    stage1_summary = json.loads((TABLES_DIR / "stage1_summary.json").read_text(encoding="utf-8"))
+    """Run Stage 2: sample and split, baselines, every model with and without the AI and
+    job-ad features, the preferred model, the interpretation of the two features, the error
+    direction and the forecast for the next year."""
+    panel = pd.read_csv(require_file(PROCESSED_DATA_DIR / "panel_stage2.csv", "02_build_panel.py"))
+    forecast_rows = pd.read_csv(require_file(PROCESSED_DATA_DIR / "panel_stage2_forecast_2026.csv", "02_build_panel.py"))
+    stage1_summary = json.loads(require_file(TABLES_DIR / "stage1_summary.json", "04_models_stage1.py").read_text(encoding="utf-8"))
 
     print_section("SAMPLE AND SPLIT")
+    check_inputs(panel, forecast_rows)
     sample, rows = split_sample(panel)
     granularity_share = sample[AI_GRANULARITY_COLUMN].value_counts(normalize=True) * 100
     print("  territorial level of the AI figure in the sample: "
           + ", ".join(f"{level} {share:.1f}%" for level, share in granularity_share.items()))
+    ai_shift = ai_adoption_shift(rows, forecast_rows)
+    print(f"  enterprise AI adoption, mean of the regions: {ai_shift['mean_train']:.1f}% in the training rows, "
+          f"{ai_shift['mean_test']:.1f}% in the test rows, {ai_shift['mean_forecast']:.1f}% in the forecast rows; "
+          f"{ai_shift['test_rows_above_train_max_pct']:.0f}% of the test rows lie above the highest training value; "
+          f"{ai_shift['regions_changing_level']} of {ai_shift['regions_in_both_years']} regions change the territorial "
+          f"level of the figure between the two years ({ai_shift['countries_changing_level']})")
 
     print_section("BASELINES")
     baselines = evaluate_baselines(rows)
@@ -738,25 +966,17 @@ def main() -> None:
     print_section("FIVE MODELS x TWO SPECIFICATIONS x TWO FEATURE SETS")
     results = fit_all_configurations(rows)
 
-    print_section("TABLE: WITH VS WITHOUT AI AND OJA FEATURES")
+    print_section("TABLE: WITH VS WITHOUT AI AND JOB-AD FEATURES")
     comparison = comparison_table(results, baselines, rows["test"])
     effect = summarise_effect(comparison)
-    baseline_table = pd.DataFrame([
-        {"specification": "baseline", "model": MODEL_LABELS[key], "test_rmse_without": baselines[key]["test"]["rmse"],
-         "test_mae_without": baselines[key]["test"]["mae"], "test_r2_without": baselines[key]["test"]["r2"],
-         "group_kfold_rmse_without": baselines[key]["group_kfold"]["rmse"]} for key in ("persistence", "country_mean")])
+    largest_increase_note = explain_largest_increase(results, comparison)
     with pd.option_context("display.width", 260):
         print(comparison.round(3).to_string(index=False))
-    save_table(pd.concat([baseline_table, comparison], ignore_index=True), "tab_29_stage2_model_comparison")
-    figure_with_vs_without(comparison, baselines, effect)
-
-    hyperparameters = pd.DataFrame([
-        {"specification": specification, "feature_set": FEATURE_SET_LABELS[feature_set], "model": MODEL_LABELS[model_key],
-         "grid_points": entry["grid_points"],
-         "tuned_parameters": json.dumps(entry["parameters"]) if entry["parameters"] else "none (no hyperparameter)",
-         f"tuning_group_kfold_rmse_{TRAIN_YEAR}": entry["tuning_cv_rmse"]}
-        for (specification, feature_set, model_key), entry in results.items()])
-    save_table(hyperparameters, "tab_30_stage2_hyperparameters")
+    if largest_increase_note:
+        print(f"  {largest_increase_note}")
+    save_table(pd.concat([baseline_table(baselines), comparison], ignore_index=True), "tab_29_stage2_model_comparison")
+    figure_with_vs_without(comparison, baselines, effect, largest_increase_note, ai_shift)
+    save_table(hyperparameter_table(results), "tab_30_stage2_hyperparameters")
 
     print_section("PREFERRED STAGE 2 MODEL")
     selection = select_preferred_configuration(results, comparison, baselines, rows["test"])
@@ -766,18 +986,18 @@ def main() -> None:
     print(f"  candidates within {TIE_TOLERANCE} points of the lowest test RMSE:")
     for key in selection["tied"]:
         print(f"    - {describe(key)}: test RMSE {results[key]['test']['rmse']:.3f}, GroupKFold "
-              f"{results[key]['group_kfold']['rmse']:.3f}, reliably better than persistence: "
-              f"{'yes' if selection['facts'][key]['reliably_better_than_persistence'] else 'no'}")
+              f"{results[key]['group_kfold']['rmse']:.3f}, significantly better than persistence: "
+              f"{'yes' if selection['facts'][key]['significantly_better_than_persistence'] else 'no'}")
     print(f"  preferred: {describe(preferred_key)} (test RMSE {preferred_entry['test']['rmse']:.3f}, "
           f"{100 * (preferred_entry['test']['rmse'] / persistence_rmse - 1):+.1f}% vs persistence {persistence_rmse:.3f})")
     seed_spread = forest_seed_spread(rows, results, preferred_key)
     selection["selection_sentence"] = selection_sentence(results, selection, seed_spread)
     print(f"  {selection['selection_sentence']}")
 
-    print_section(f"PERMUTATION IMPORTANCE ON THE {TEST_YEAR} TEST SET (models with AI and OJA features)")
+    print_section(f"PERMUTATION IMPORTANCE ON THE {TEST_YEAR} TEST SET (models with AI and job-ad features)")
     importance_table = permutation_importance_table(rows, results, preferred_model)
 
-    print_section("SENSITIVITY: WITH VS WITHOUT AI AND OJA WHEN THE COUNTRY FEATURE IS LEFT OUT")
+    print_section("SENSITIVITY: WITH VS WITHOUT AI AND JOB-AD FEATURES WHEN THE COUNTRY FEATURE IS LEFT OUT")
     sensitivity_without_country(rows, results, preferred_model)
 
     print_section(f"ERROR DIRECTION ON THE {TEST_YEAR} TEST SET")
@@ -794,8 +1014,16 @@ def main() -> None:
     print_section("PARTIAL DEPENDENCE ON AI ADOPTION AND THE ICT JOB-AD SHARE")
     partial_dependence_figure_and_caption(rows, results, preferred_model, importance_table, granularity_share.get("NUTS2", 0))
 
+    print_section(f"THE STAGE 1 MODEL ON THE SAME {TEST_YEAR} TEST REGIONS")
+    stage1_on_test_year = stage1_model_on_test_year(rows["test"], preferred_entry["test_prediction"], stage1_summary)
+    print(f"  {stage1_on_test_year['regions']} regions: Stage 1 model ({stage1_on_test_year['stage1_model']}, fitted on ten "
+          f"years) RMSE {stage1_on_test_year['stage1_rmse']:.3f}, mean error {stage1_on_test_year['stage1_mean_error']:+.2f}; "
+          f"preferred Stage 2 model (fitted on {TRAIN_YEAR}) RMSE {stage1_on_test_year['stage2_rmse']:.3f}, mean error "
+          f"{stage1_on_test_year['stage2_mean_error']:+.2f}; interval of the RMSE difference "
+          f"{stage1_on_test_year['rmse_difference_ci95_low']:+.2f} to {stage1_on_test_year['rmse_difference_ci95_high']:+.2f}")
+
     print_section(f"FORWARD PREDICTION FOR {FORECAST_TARGET_YEAR}")
-    _, forecast_facts = forecast_next_year(rows, results, preferred_key, selection["runner_up"], forecast_rows, stage1_summary)
+    _, forecast_summary = forecast_next_year(rows, results, preferred_key, selection["runner_up"], forecast_rows, stage1_summary)
 
     summary = {
         "sample_rows": len(sample), "train_rows": len(rows["train"]), "test_rows": len(rows["test"]),
@@ -808,21 +1036,27 @@ def main() -> None:
                       "parameters": preferred_entry["parameters"], "selection_sentence": selection["selection_sentence"],
                       "runner_up": describe(selection["runner_up"]),
                       "runner_up_test_rmse": results[selection["runner_up"]]["test"]["rmse"],
+                      "runner_up_difference_ci95": list(selection["runner_up_interval"]),
+                      "vs_persistence": selection["facts"][preferred_key],
                       "forest_seed_spread": seed_spread,
                       "test_rmse_vs_persistence_pct": 100 * (preferred_entry["test"]["rmse"] / persistence_rmse - 1)},
         "ai_oja_effect": effect,
-        "forecast_2026": forecast_facts,
+        "largest_increase_note": largest_increase_note,
+        "ai_adoption_shift": ai_shift,
+        "stage1_model_on_test_year": stage1_on_test_year,
+        "forecast_2026": forecast_summary,
         "error_direction": error_direction.set_index("model").to_dict(orient="index"),
     }
     (TABLES_DIR / "stage2_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print_section("SUMMARY OF STAGE 2")
-    print(f"  Adding AI and OJA features: test RMSE lower in {effect['test_rmse_lower']}, unchanged in "
+    print(f"  Adding AI and job-ad features: test RMSE lower in {effect['test_rmse_lower']}, unchanged in "
           f"{effect['test_rmse_unchanged']} and higher in {effect['test_rmse_higher']} of {effect['combinations']} "
-          f"combinations (reliably lower in {effect['reliable_improvements']}), mean change "
-          f"{effect['mean_change_test_rmse']:+.3f} points (range {effect['min_change_test_rmse']:+.3f} to "
-          f"{effect['max_change_test_rmse']:+.3f}); GroupKFold RMSE lower in {effect['group_kfold_lower']}, unchanged in "
-          f"{effect['group_kfold_unchanged']}, higher in {effect['group_kfold_higher']}, mean change "
-          f"{effect['mean_change_group_kfold_rmse']:+.3f}")
+          f"combinations (significantly lower in {effect['significant_improvements']}), median change "
+          f"{effect['median_change_test_rmse']:+.3f} points (range {effect['min_change_test_rmse']:+.3f} to "
+          f"{effect['max_change_test_rmse']:+.3f}; {effect['negligible_changes']} changes below {NEGLIGIBLE_CHANGE} points); "
+          f"GroupKFold RMSE lower in {effect['group_kfold_lower']}, unchanged in "
+          f"{effect['group_kfold_unchanged']}, higher in {effect['group_kfold_higher']}, median change "
+          f"{effect['median_change_group_kfold_rmse']:+.3f}")
     print(f"  {selection['selection_sentence']}")
     print("  saved outputs/tables/stage2_summary.json")
 

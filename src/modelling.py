@@ -7,7 +7,8 @@ Nothing here reads or writes files. The module defines
     tree and forest, native categorical for gradient boosting;
   - the two baselines (persistence and country mean of the training years);
   - the metrics (RMSE, MAE, R squared), the bootstrap interval of an RMSE
-    difference and the table row that describes both error directions;
+    difference and the table row that describes both error directions (with recall
+    and precision for the high-need regions);
   - hyperparameter tuning on a validation set or by GroupKFold, GroupKFold
     evaluation by region, and the rule that picks the preferred model.
 
@@ -44,7 +45,15 @@ warnings.filterwarnings("ignore", message="Found unknown categories", category=U
 # Rules shared by Stage 1 and Stage 2.
 TIE_TOLERANCE = 0.05          # models within this many points of the lowest test RMSE count as tied
 PERMUTATION_REPEATS = 30      # shuffles per feature for permutation importance
+# Partial dependence: a feature is varied over this part of its range, on this many grid points.
+PARTIAL_DEPENDENCE_PERCENTILES = (0.05, 0.95)
+PARTIAL_DEPENDENCE_GRID_POINTS = 40
 LARGE_ERROR_THRESHOLD = 3.0   # points; a miss larger than this counts as a large error
+# Column names of the two large-error counts, built from the threshold so that they stay true.
+LARGE_UNDER_COLUMN = f"under_by_more_than_{LARGE_ERROR_THRESHOLD:g}_points"
+LARGE_OVER_COLUMN = f"over_by_more_than_{LARGE_ERROR_THRESHOLD:g}_points"
+SIGNIFICANCE_LEVEL = 0.05     # for the regression tests and for the 95% bootstrap intervals
+VIF_THRESHOLD = 10.0          # a variance inflation factor above 10 indicates high multicollinearity
 HIGH_NEED_QUANTILE = 0.75     # the quarter of region-years with the highest actual rates is "high need"
 SMALL_POPULATION_THRESHOLD = 500_000   # residents; below this a regional survey estimate is noisy
 BOOTSTRAP_REPETITIONS = 2000
@@ -120,7 +129,8 @@ def bootstrap_rmse_difference(actual, predicted, reference_predicted, groups,
 
     Regions (not single rows) are resampled with replacement, because the two test
     years of one region are not independent. An interval entirely below zero means
-    the model is reliably better than the reference on this test set.
+    the model is significantly better than the reference at the 5% level: it has the
+    lower RMSE in at least 97.5% of the redrawn test sets.
     """
     actual, predicted, reference_predicted = map(np.asarray, (actual, predicted, reference_predicted))
     groups = np.asarray(groups)
@@ -149,28 +159,35 @@ def error_direction_row(label: str, actual: np.ndarray, predicted: np.ndarray, h
         do; a model that predicts too low on average flags fewer regions;
       - the same number of regions as there are high-need ones, taken from the top of the
         predictions: how well the model ranks regions, whatever its average level.
+
+    The fixed line gives a confusion matrix (high need yes/no against flagged yes/no), so
+    the row also holds recall (share of the high-need region-years that are flagged) and
+    precision (share of the flagged region-years that are high need).
     """
     actual, predicted = np.asarray(actual, dtype=float), np.asarray(predicted, dtype=float)
     residual = actual - predicted
     under, over = residual[residual > 0], residual[residual < 0]
     is_high_need, flagged = actual >= high_need_threshold, predicted >= high_need_threshold
     highest_predictions = np.argsort(-predicted, kind="stable")[:int(is_high_need.sum())]
+    correctly_flagged = int((is_high_need & flagged).sum())
     return {
         "model": label, "n": len(residual), "mean_error_bias": residual.mean(),
         "under_predicted_n": len(under), "under_predicted_pct": 100 * len(under) / len(residual),
         "mean_under_prediction": under.mean() if len(under) else 0.0,
-        "under_by_more_than_3_points": int((residual > LARGE_ERROR_THRESHOLD).sum()),
+        LARGE_UNDER_COLUMN: int((residual > LARGE_ERROR_THRESHOLD).sum()),
         "largest_under_prediction": residual.max(),
         "over_predicted_n": len(over), "over_predicted_pct": 100 * len(over) / len(residual),
         "mean_over_prediction": -over.mean() if len(over) else 0.0,
-        "over_by_more_than_3_points": int((residual < -LARGE_ERROR_THRESHOLD).sum()),
+        LARGE_OVER_COLUMN: int((residual < -LARGE_ERROR_THRESHOLD).sum()),
         "largest_over_prediction": -residual.min(),
         "rmse_high_need_regions": float(np.sqrt(np.mean(residual[is_high_need] ** 2))),
         "rmse_other_regions": float(np.sqrt(np.mean(residual[~is_high_need] ** 2))),
         "high_need_region_years": int(is_high_need.sum()),
-        "high_need_correctly_flagged": int((is_high_need & flagged).sum()),
+        "high_need_correctly_flagged": correctly_flagged,
         "high_need_missed": int((is_high_need & ~flagged).sum()),
         "false_alarms": int((~is_high_need & flagged).sum()),
+        "recall_pct": 100 * correctly_flagged / max(int(is_high_need.sum()), 1),
+        "precision_pct": 100 * correctly_flagged / max(int(flagged.sum()), 1),
         "high_need_among_top_predictions": int(is_high_need[highest_predictions].sum()),
     }
 
@@ -239,6 +256,19 @@ def build_pipeline(model_key: str, numeric_features: list[str], categorical_feat
     else:
         raise ValueError(f"unknown model key: {model_key}")
     return Pipeline([("preprocess", preprocess), ("model", estimator)])
+
+
+def fit_and_predict(model_key: str, parameters: dict, numeric_features: list[str], categorical_features: list[str],
+                    fit_rows: pd.DataFrame, predict_rows: pd.DataFrame, target_column: str) -> tuple[Pipeline, np.ndarray]:
+    """Fit one model with fixed parameters on 'fit_rows' and predict 'predict_rows'.
+
+    Returns the fitted pipeline and the predictions. Scaling and encoding are part of the
+    pipeline, so they are learned from the fit rows only.
+    """
+    feature_columns = numeric_features + categorical_features
+    pipeline = build_pipeline(model_key, numeric_features, categorical_features, parameters)
+    pipeline.fit(fit_rows[feature_columns], fit_rows[target_column])
+    return pipeline, pipeline.predict(predict_rows[feature_columns])
 
 
 def transformed_feature_names(pipeline: Pipeline) -> list[str]:

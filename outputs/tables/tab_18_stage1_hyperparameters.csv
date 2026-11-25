@@ -1,11 +1,11 @@
 specification,model,grid_points,tuned_parameters,tuned_by,validation_rmse_2023
-structural,Linear regression (OLS),1,none (no hyperparameter),not applicable,2.926
-structural,LASSO,30,"{""alpha"": 0.00304}","5-fold cross-validation by region, 2016-2022",2.871
+structural,Linear regression (OLS),1,none (no hyperparameter),not applicable,2.917
+structural,LASSO,30,"{""alpha"": 0.00304}","5-fold cross-validation by region, 2016-2022",2.864
 structural,Decision tree,32,"{""max_depth"": 3, ""min_samples_leaf"": 5}",2023 validation year,2.952
-structural,Random forest,24,"{""max_features"": 0.3, ""min_samples_leaf"": 1}",2023 validation year,2.212
-structural,Gradient boosting,108,"{""l2_regularization"": 0.0, ""learning_rate"": 0.03, ""max_iter"": 100, ""max_leaf_nodes"": 16, ""min_samples_leaf"": 20}",2023 validation year,2.352
-autoregressive,Linear regression (OLS),1,none (no hyperparameter),not applicable,2.859
-autoregressive,LASSO,30,"{""alpha"": 0.007}","5-fold cross-validation by region, 2016-2022",2.791
+structural,Random forest,24,"{""max_features"": 0.3, ""min_samples_leaf"": 1}",2023 validation year,2.222
+structural,Gradient boosting,108,"{""l2_regularization"": 0.0, ""learning_rate"": 0.03, ""max_iter"": 100, ""max_leaf_nodes"": 16, ""min_samples_leaf"": 10}",2023 validation year,2.374
+autoregressive,Linear regression (OLS),1,none (no hyperparameter),not applicable,2.848
+autoregressive,LASSO,30,"{""alpha"": 0.0053}","5-fold cross-validation by region, 2016-2022",2.797
 autoregressive,Decision tree,32,"{""max_depth"": 6, ""min_samples_leaf"": 40}",2023 validation year,2.663
-autoregressive,Random forest,24,"{""max_features"": 0.2, ""min_samples_leaf"": 3}",2023 validation year,2.181
-autoregressive,Gradient boosting,108,"{""l2_regularization"": 0.0, ""learning_rate"": 0.03, ""max_iter"": 100, ""max_leaf_nodes"": 16, ""min_samples_leaf"": 20}",2023 validation year,2.432
+autoregressive,Random forest,24,"{""max_features"": 0.2, ""min_samples_leaf"": 5}",2023 validation year,2.200
+autoregressive,Gradient boosting,108,"{""l2_regularization"": 0.0, ""learning_rate"": 0.03, ""max_iter"": 100, ""max_leaf_nodes"": 31, ""min_samples_leaf"": 10}",2023 validation year,2.441

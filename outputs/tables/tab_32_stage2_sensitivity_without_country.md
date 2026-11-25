@@ -1,4 +1,4 @@
 | specification   | model                             |   test_rmse_without |   test_rmse_with |   rmse_change_from_adding_ai_oja |   change_ci95_low |   change_ci95_high |   test_rmse_with_country_and_ai_oja |
 |:----------------|:----------------------------------|--------------------:|-----------------:|---------------------------------:|------------------:|-------------------:|------------------------------------:|
-| structural      | Random forest, no country feature |               2.705 |            2.687 |                           -0.018 |            -0.049 |              0.015 |                               2.681 |
-| autoregressive  | Random forest, no country feature |               2.606 |            2.598 |                           -0.009 |            -0.041 |              0.029 |                               2.593 |
+| structural      | Random forest, no country feature |               2.678 |            2.671 |                           -0.007 |            -0.040 |              0.026 |                               2.662 |
+| autoregressive  | Random forest, no country feature |               2.595 |            2.585 |                           -0.009 |            -0.045 |              0.030 |                               2.591 |

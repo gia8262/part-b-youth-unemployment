@@ -5,8 +5,9 @@ BM04BIM Big Data Management and Analytics (RSM), group project Part B. Team: Dan
 **Dataset access link:** https://ec.europa.eu/eurostat/data/database (Eurostat open database).
 All data are pulled through Eurostat's public API by `src/01_download_eurostat.py`. The 23 tables,
 their filters and one direct link per table are listed in
-[outputs/tables/tab_01_download_summary.md](outputs/tables/tab_01_download_summary.md); the exact files
-used are cached in `data/raw/`, with the pull date in `data/raw/pull_log.csv`.
+[outputs/tables/tab_01_download_summary.md](outputs/tables/tab_01_download_summary.md). The exact files
+used in the analysis are part of this folder: the tables as downloaded in `data/raw/` (with the pull date
+in `data/raw/pull_log.csv`) and the modelling panels built from them in `data/processed/`.
 Region boundaries for the maps come from GISCO (NUTS 2024, level 2):
 © EuroGeographics for the administrative boundaries.
 
@@ -56,7 +57,8 @@ Run the scripts in this order from the repository root. Each one reads only file
 earlier ones, prints what it does (row counts, missing values, results) and writes its outputs; none
 depends on a notebook. Random seed 42 is used everywhere, so a re-run on the same data gives the same
 numbers (only the last decimal places of a few floating-point values can differ between machines).
-Times are for a laptop with ten cores.
+Times are for a laptop with ten cores. If a script is started before the one it depends on, it stops and
+names the script to run first.
 
 **Data vintage.** `01_download_eurostat.py` does not download a table that is already in `data/raw/`,
 so the analysis stays on the data pulled on the date in `pull_log.csv` and a re-run needs no network
@@ -92,7 +94,8 @@ src/
   modelling.py              shared model code (pipelines, tuning, cross-validation, metrics)
   utils.py                  shared helpers (Eurostat format, NUTS codes, flags, labels, figure style)
 outputs/figures/          fig_<nn>_<slug>.png at 300 dpi and captions.md (one paragraph per figure)
-outputs/tables/           tab_<nn>_<slug>.csv and .md, plus stage1_summary.json and stage2_summary.json
+outputs/tables/           tab_<nn>_<slug>.csv and .md, plus four JSON summaries with the checks and headline
+                          numbers of each step (panel, descriptives, stage1, stage2)
 outputs/report_inputs.md  everything the report and the deck need, generated from the files above
 notebooks/                optional exploration only; nothing the report depends on lives here
 ```
@@ -100,7 +103,7 @@ notebooks/                optional exploration only; nothing the report depends 
 ## Data dictionary (summary)
 
 The full, auto-generated dictionary is `data/processed/data_dictionary.csv` (one row per panel column, with
-years, territorial level, missing and imputed shares). The modelling tables hold one row per region and
+its type, role, source, unit, years, territorial level, missing and imputed shares). The modelling tables hold one row per region and
 target year t. Every predictor is observed in t-1 and its name ends in `_lag1`.
 
 | Variable | What it is | Unit | Eurostat table |
@@ -124,7 +127,7 @@ target year t. Every predictor is observed in t-1 and its name ends in `_lag1`.
 | `rd_expenditure_pct_gdp_lag1` | R&D expenditure, all sectors | % of GDP | rd_e_gerdreg |
 | `youth_population_share_lag1` | Population aged 15-29 as a share of total population | % | demo_r_pjangrp3 |
 | `log_population_total_lag1` | Total population on 1 January | natural log of persons | demo_r_pjangrp3 |
-| `log_population_density_lag1` | Population density; computed as population / area where not published | natural log of persons per km2 | demo_r_d3dens, reg_area3 |
+| `log_population_density_lag1` | Population density; computed as population / area where not published | natural log of persons per km2 | demo_r_d3dens (demo_r_pjangrp3, reg_area3) |
 | `tertiary_attainment_25_64_lag1` | Population aged 25-64 with tertiary education | % | edat_lfse_04 |
 | `tertiary_attainment_25_34_lag1` | Population aged 25-34 with tertiary education | % | edat_lfse_04 |
 | `early_leavers_18_24_lag1` | Early leavers from education and training, age 18-24 | % | edat_lfse_16 |
@@ -137,7 +140,11 @@ target year t. Every predictor is observed in t-1 and its name ends in `_lag1`.
 Other columns: identifiers (`geo`, `region_name`, `country_name`), Eurostat flags of the target
 (`target_flag`, `target_low_reliability`, `target_series_break`), one `<feature>_lag1_granularity` column
 for every feature that is not a published NUTS 2 value everywhere (NUTS2, NUTS1, national, predecessor,
-derived, imputed), and `n_features_imputed` / `imputed_features` (cell-level detail in `imputation_log.csv`).
+derived, imputed), and `n_features_imputed` / `imputed_features`. `imputation_log.csv` lists every imputed
+cell; its columns `geo`, `target_year` and `panel_column` join it to a panel row and column.
+
+Every file in `data/processed/` has one row per region and year (`geo`, `year`); `02_build_panel.py` checks
+that no key occurs twice and that every region code is in `nuts_lookup.csv`.
 
 `region_year_indicators.csv` holds every indicator in its own year, before lagging and imputation,
 including the NEET rate. It is used for descriptive figures only and is **not** a modelling table.
@@ -145,10 +152,12 @@ including the NEET rate. It is used for descriptive figures only and is **not** 
 ## Rules the pipeline follows
 
 - **No leakage.** All predictors are observed in t-1. The NEET rate, same-year unemployment and the youth
-  unemployment ratio are never predictors; `02_build_panel.py` checks the panel columns for this. Imputed
-  values use only figures of the same or an earlier year, never a later one.
+  unemployment ratio are never predictors. `02_build_panel.py` checks the panel columns for this and
+  compares every predictor cell with the region's own value of the year before. Imputed values use only
+  figures of the same or an earlier year, never a later one.
 - **No tuning on the test years.** In Stage 1 the tree models are tuned on 2023 and the LASSO penalty by
-  cross-validation on 2016-2022; in Stage 2 everything is tuned by GroupKFold inside the 2024 training year.
+  cross-validation on 2016-2022; in Stage 2 everything is tuned by 5-fold cross-validation on the 2024
+  training year.
 - **Same rows for every comparison.** Region-years without a published previous-year value are left out
   of all model comparisons, so baselines and models are evaluated on identical rows.
 - **Region codes.** Old codes of unchanged regions are relabelled to NUTS 2024. Regions that were split
@@ -159,20 +168,25 @@ including the NEET rate. It is used for descriptive figures only and is **not** 
 - **Missing values.** Region-years without a target are dropped. Features missing for more than 30% of
   region-years are reported first and dropped only by a recorded decision (broadband and two e-government
   definitions, see `FEATURE_DECISIONS` in `02_build_panel.py`), as was the optional household income feature.
-  Remaining gaps take the region's last published value if it is at most two years old (gaps are not
-  interpolated, which would use a later year), then the country-year median (if at least three regions of
-  the country are published that year, otherwise the NUTS 1 or national value); every imputed cell is logged.
+  Every remaining gap is filled in the same order: the region's own last published value if it is at most
+  two years old (gaps are not interpolated, which would use a later year); otherwise the median of the
+  regions of its country in that year, if at least three are published; otherwise the NUTS 1 or national
+  value. Every imputed cell is flagged and logged. One exception: the total unemployment rate is only
+  carried forward from the region's own series, never taken from other regions; a region-year without it
+  is dropped and a region without it gets no 2026 prediction.
 - **Stable forests.** Every reported random forest has 2,000 trees, to limit how much its test error varies
   with the random seed; `05_models_stage2.py` measures that variation for the preferred Stage 2 forest.
 - **Preferred model.** Lowest test RMSE; models within 0.05 points count as tied and the more interpretable
-  one wins. In Stage 2 a model keeps the AI and job-ad features only if they lower its test RMSE reliably.
+  one wins, then the one with the lower GroupKFold RMSE. In Stage 2 a model keeps the AI and job-ad
+  features only if they lower its test RMSE significantly (95% bootstrap interval below zero).
 - **Nothing invented.** No value is simulated or typed in by hand. Every number in the report comes from
   a script in `src/`.
 
 ## Limitations to keep in mind
 
-The target is a survey estimate with reliability flags, several large countries publish digital and AI
-figures only at NUTS 1 or national level, AI adoption exists only since 2023 and only for enterprises with
+The target is a survey estimate with reliability flags, and Eurostat withholds it where youth unemployment
+is too low to measure reliably, so the sample over-represents regions with higher unemployment. Several
+large countries publish digital and AI figures only at NUTS 1 or national level, AI adoption exists only since 2023 and only for enterprises with
 10 or more employees, and the models describe associations, not causes. The preferred model is chosen on
 the test set, so its test error is slightly optimistic. The numbers behind each of these points are in
 sections 2, 3 and 7 of

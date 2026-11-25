@@ -1,7 +1,7 @@
 | dataset          |   nuts2_codes_present |   nuts2024_codes_present |   nuts2024_codes_absent | codes_not_in_nuts2024                                                        |
 |:-----------------|----------------------:|-------------------------:|------------------------:|:-----------------------------------------------------------------------------|
 | demo_r_d3dens    |                   248 |                      242 |                       2 | HR04, NL31, NL33, PT16, PT17, PT18                                           |
-| demo_r_pjangrp3  |                   252 |                      244 |                       0 | FRXX, HR04, HUXX, NL31, NL33, PT16, PT17, PT18                               |
+| demo_r_pjangrp3  |                   250 |                      244 |                       0 | HR04, NL31, NL33, PT16, PT17, PT18                                           |
 | edat_lfse_04     |                   250 |                      244 |                       0 | HR04, NL31, NL33, PT16, PT17, PT18                                           |
 | edat_lfse_16     |                   239 |                      233 |                      11 | HR04, NL31, NL33, PT16, PT17, PT18                                           |
 | edat_lfse_22     |                   249 |                      243 |                       1 | HR04, NL31, NL33, PT16, PT17, PT18                                           |

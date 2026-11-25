@@ -1,28 +1,28 @@
-feature,evaluated_on,region_years,without_own_nuts2_value_pct,missing_after_fill_pct,fails_30pct_rule,decision,reason
-egov_interaction_new_definition,stage 1 rows,2148,75.7,71.4,yes,drop,fails the 30% rule; definition starts in 2022 (decision of 22 Nov 2026)
-hh_broadband,stage 1 rows,2148,47.7,30.7,yes,drop,"fails the 30% rule; Eurostat discontinued the table after 2021, so there is no value for feature years 2022-2024 (decision of 22 Nov 2026)"
-egov_interaction_old_definition,stage 1 rows,2148,47.6,30.6,yes,drop,fails the 30% rule; definition ends in 2021 and is not comparable with the new one (decision of 22 Nov 2026)
-rd_expenditure_pct_gdp,stage 1 rows,2148,32.7,18.0,no,keep,passes the 30% rule
-early_leavers_18_24,stage 1 rows,2148,11.7,11.3,no,keep,passes the 30% rule
-emp_share_info_comm,stage 1 rows,2148,9.2,8.8,no,keep,passes the 30% rule
-hh_disposable_income_pps,stage 1 rows,2148,7.0,7.0,no,drop,"optional feature; not yet published for 2024 in 15 countries and correlated 0.87 with GDP per inhabitant, both in logs (decision of 22 Nov 2026)"
-emp_share_high_tech,stage 1 rows,2148,6.9,6.6,no,keep,passes the 30% rule
-social_network_use,stage 1 rows,2148,24.5,3.2,no,keep,passes the 30% rule
-hh_internet_access,stage 1 rows,2148,23.5,2.2,no,keep,passes the 30% rule
-internet_daily_use,stage 1 rows,2148,23.3,2.0,no,keep,passes the 30% rule
-internet_use_last_3m,stage 1 rows,2148,23.3,2.0,no,keep,passes the 30% rule
-internet_banking,stage 1 rows,2148,23.3,2.0,no,keep,passes the 30% rule
-online_purchase_12m,stage 1 rows,2148,23.3,2.0,no,keep,passes the 30% rule
-oja_ict_specialist_share,stage 2 rows,418,3.6,1.2,no,keep,passes the 30% rule
-emp_share_industry,stage 1 rows,2148,1.5,1.1,no,keep,passes the 30% rule
-adult_learning_25_64,stage 1 rows,2148,1.0,0.7,no,keep,passes the 30% rule
-tertiary_attainment_25_64,stage 1 rows,2148,0.7,0.3,no,keep,passes the 30% rule
-tertiary_attainment_25_34,stage 1 rows,2148,0.7,0.3,no,keep,passes the 30% rule
-emp_share_knowledge_services,stage 1 rows,2148,0.4,0.0,no,keep,passes the 30% rule
-employment_rate_20_64,stage 1 rows,2148,0.4,0.0,no,keep,passes the 30% rule
-youth_population_share,stage 1 rows,2148,0.0,0.0,no,keep,passes the 30% rule
-population_total,stage 1 rows,2148,0.0,0.0,no,keep,passes the 30% rule
-population_density,stage 1 rows,2148,2.4,0.0,no,keep,passes the 30% rule
-gdp_pps_per_inhabitant,stage 1 rows,2148,0.0,0.0,no,keep,passes the 30% rule
-ai_ent_share,stage 2 rows,418,71.5,0.0,no,keep,passes the 30% rule
-unemp_rate_15_74,stage 1 rows,2148,0.4,0.0,no,keep,passes the 30% rule
+feature,evaluated_on,region_years,without_own_nuts2_value_pct,missing_after_fill_pct,missing_cells,of_which_withheld_low_reliability,fails_30pct_rule,decision,reason
+egov_interaction_new_definition,stage 1 rows,2148,75.7,71.4,1534,0,yes,drop,fails the 30% rule; definition starts in 2022 (decision of 22 Nov 2026)
+hh_broadband,stage 1 rows,2148,47.7,30.7,660,0,yes,drop,"fails the 30% rule; Eurostat discontinued the table after 2021, so there is no value for feature years 2022-2024 (decision of 22 Nov 2026)"
+egov_interaction_old_definition,stage 1 rows,2148,47.6,30.6,658,0,yes,drop,fails the 30% rule; definition ends in 2021 and is not comparable with the new one (decision of 22 Nov 2026)
+rd_expenditure_pct_gdp,stage 1 rows,2148,32.7,18.0,386,0,no,keep,passes the 30% rule
+early_leavers_18_24,stage 1 rows,2148,11.7,11.3,243,237,no,keep,passes the 30% rule
+emp_share_info_comm,stage 1 rows,2148,9.2,8.8,190,188,no,keep,passes the 30% rule
+hh_disposable_income_pps,stage 1 rows,2148,7.0,7.0,151,0,no,drop,"optional feature; not yet published for 2024 in 15 countries and correlated 0.87 with GDP per inhabitant, both in logs (decision of 22 Nov 2026)"
+emp_share_high_tech,stage 1 rows,2148,6.9,6.6,141,139,no,keep,passes the 30% rule
+social_network_use,stage 1 rows,2148,24.5,3.2,69,0,no,keep,passes the 30% rule
+hh_internet_access,stage 1 rows,2148,23.5,2.2,47,3,no,keep,passes the 30% rule
+internet_daily_use,stage 1 rows,2148,23.3,2.0,44,0,no,keep,passes the 30% rule
+internet_use_last_3m,stage 1 rows,2148,23.3,2.0,44,0,no,keep,passes the 30% rule
+internet_banking,stage 1 rows,2148,23.3,2.0,44,0,no,keep,passes the 30% rule
+online_purchase_12m,stage 1 rows,2148,23.3,2.0,44,0,no,keep,passes the 30% rule
+oja_ict_specialist_share,stage 2 rows,418,3.6,1.2,5,0,no,keep,passes the 30% rule
+emp_share_industry,stage 1 rows,2148,1.5,1.1,24,23,no,keep,passes the 30% rule
+adult_learning_25_64,stage 1 rows,2148,1.0,0.7,14,8,no,keep,passes the 30% rule
+tertiary_attainment_25_64,stage 1 rows,2148,0.7,0.3,6,0,no,keep,passes the 30% rule
+tertiary_attainment_25_34,stage 1 rows,2148,0.7,0.3,6,0,no,keep,passes the 30% rule
+emp_share_knowledge_services,stage 1 rows,2148,0.4,0.0,1,0,no,keep,passes the 30% rule
+employment_rate_20_64,stage 1 rows,2148,0.4,0.0,1,0,no,keep,passes the 30% rule
+youth_population_share,stage 1 rows,2148,0.0,0.0,0,0,no,keep,passes the 30% rule
+population_total,stage 1 rows,2148,0.0,0.0,0,0,no,keep,passes the 30% rule
+population_density,stage 1 rows,2148,2.4,0.0,0,0,no,keep,passes the 30% rule
+gdp_pps_per_inhabitant,stage 1 rows,2148,0.0,0.0,0,0,no,keep,passes the 30% rule
+ai_ent_share,stage 2 rows,418,71.5,0.0,0,0,no,keep,passes the 30% rule
+unemp_rate_15_74,stage 1 rows,2148,0.4,0.0,1,0,no,keep,passes the 30% rule

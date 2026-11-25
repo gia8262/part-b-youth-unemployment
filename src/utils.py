@@ -60,6 +60,7 @@ STAGE1_TARGET_YEARS = list(range(FIRST_FEATURE_YEAR + 1, LATEST_TARGET_YEAR + 1)
 STAGE2_TARGET_YEARS = [LATEST_TARGET_YEAR - 1, LATEST_TARGET_YEAR]                  # 2024, 2025
 FORECAST_TARGET_YEAR = LATEST_TARGET_YEAR + 1   # 2026, predicted from 2025 features
 COVID_TARGET_YEARS = [2020, 2021]
+VERY_HIGH_RATE_PCT = 25.0   # a youth unemployment rate above this is described as very high
 
 # Missing-value rules of the data preparation (02_build_panel.py).
 MISSING_SHARE_LIMIT_PCT = 30.0     # a feature missing for more than this share of region-years is flagged
@@ -77,18 +78,25 @@ STAGE2_TRAIN_YEAR, STAGE2_TEST_YEAR = STAGE2_TARGET_YEARS
 # --------------------------------------------------------------------------- #
 # Geography helpers
 # --------------------------------------------------------------------------- #
+# Codes of country groups (euro area, EU, EFTA) start with these letters; no country does.
+AGGREGATE_CODE_PREFIXES = ("EA", "EU", "EF")
+
+
 def classify_geo_level(geo_code: str) -> str:
     """Return the territorial level of a Eurostat geo code.
 
     'national' (2 characters), 'NUTS1' (3), 'NUTS2' (4), 'NUTS3' (5),
-    'extra_regio' (any code whose regional part is all Z, e.g. ATZZ) or
-    'aggregate' (EU27_2020, EA20 and other non-NUTS codes).
+    'extra_regio' (any code whose regional part is all Z, e.g. ATZZ),
+    'unknown_region' (regional part all X, e.g. FRXX: not regionalised) or
+    'aggregate' (EU27_2020, EA20, EFTA and other non-NUTS codes).
     """
     code = str(geo_code)
-    if not code[:2].isalpha() or not code.isalnum() or len(code) > 5:
+    if not code[:2].isalpha() or not code.isalnum() or len(code) > 5 or code[:2] in AGGREGATE_CODE_PREFIXES:
         return "aggregate"
     if len(code) > 2 and set(code[2:]) == {"Z"}:
         return "extra_regio"
+    if len(code) > 2 and set(code[2:]) == {"X"}:
+        return "unknown_region"
     return {2: "national", 3: "NUTS1", 4: "NUTS2", 5: "NUTS3"}.get(len(code), "aggregate")
 
 
@@ -116,9 +124,13 @@ def add_geo_columns(long_table: pd.DataFrame) -> pd.DataFrame:
 def clean_flag(raw_flag) -> str:
     """Reduce a raw Eurostat flag cell to its letters.
 
-    The API returns '' (no flag), 'b', 'u', 'bu', or ': u' where ':' means the
-    value itself is not available. The colon is dropped here because a missing
-    value is already visible as NaN in the value column.
+    The API returns '' (no flag), one or more letters ('b', 'u', 'bu', ...) or ': u',
+    where ':' means the value itself is not available. The colon is dropped here because
+    a missing value is already visible as NaN in the value column.
+
+    Letters in the tables used: b break in series, u low reliability, d definition
+    differs, e estimated, p provisional, m imputed by Eurostat, c or @C confidential.
+    A flag WITHOUT a value (': u', ': c') means Eurostat withheld the figure.
     """
     if raw_flag is None or (isinstance(raw_flag, float) and pd.isna(raw_flag)):
         return ""
@@ -169,13 +181,16 @@ def melt_eurostat_wide_to_long(wide_table: pd.DataFrame) -> pd.DataFrame:
     return long_table.loc[~is_empty_cell].reset_index(drop=True)
 
 
+def require_file(file_path: Path, written_by: str) -> Path:
+    """Return 'file_path' if it exists; otherwise stop and name the script that writes it."""
+    if not file_path.exists():
+        raise FileNotFoundError(f"{file_path} not found. Run `python src/{written_by}` first.")
+    return file_path
+
+
 def read_raw_dataset(dataset_code: str) -> pd.DataFrame:
     """Read a cached raw pull (data/raw/<code>.csv) exactly as it was saved."""
-    raw_path = RAW_DATA_DIR / f"{dataset_code}.csv"
-    if not raw_path.exists():
-        raise FileNotFoundError(
-            f"{raw_path} not found. Run `python src/01_download_eurostat.py` first."
-        )
+    raw_path = require_file(RAW_DATA_DIR / f"{dataset_code}.csv", "01_download_eurostat.py")
     # keep_default_na=False so that text such as 'NA' is never read as missing;
     # only truly empty cells become NaN.
     return pd.read_csv(raw_path, keep_default_na=False, na_values=[""], low_memory=False)
@@ -281,18 +296,27 @@ FORMER_NUTS1_OF_REGION = {
 
 # Codes for "region unknown / not regionalised" that some tables carry.
 NUTS_UNKNOWN_REGION_CODES = {"FRXX", "HUXX"}
+# Countries whose regions changed in the latest revision (NUTS 2021 -> NUTS 2024).
+NUTS_2021_TO_2024_COUNTRIES = ("NL", "PT")
 
 
-def apply_nuts_recodes(long_table: pd.DataFrame) -> pd.DataFrame:
+def apply_nuts_recodes(long_table: pd.DataFrame, label: str = "") -> pd.DataFrame:
     """Relabel old codes of unchanged regions (NUTS_RECODES) in a long table.
 
     If a value exists for the same year under both the old and the new code,
-    the one published under the current code is kept.
+    the one published under the current code is kept. With a 'label', the number of
+    such cases and the largest difference between the two values are printed.
     """
     table = long_table.copy()
     table["published_under_old_code"] = table["geo"].isin(NUTS_RECODES)
     table["geo"] = table["geo"].replace(NUTS_RECODES)
     key_columns = [col for col in table.columns if col not in {"value", "flag", "published_under_old_code"}]
+    published_twice = table.dropna(subset=["value"]).groupby(key_columns)["value"].agg(["size", "min", "max"])
+    published_twice = published_twice[published_twice["size"] > 1]
+    if label and len(published_twice):
+        largest_gap_pct = 100 * ((published_twice["max"] - published_twice["min"]) / published_twice["max"].abs()).max()
+        print(f"  {label}: {len(published_twice)} values are published under both the old and the current code of a "
+              f"relabelled region (largest difference {largest_gap_pct:.1f}%); the current code's value is kept")
     # Current-code rows with a value first, so drop_duplicates keeps them.
     table["sort_missing"] = table["value"].isna()
     table = table.sort_values(["sort_missing", "published_under_old_code"]).drop_duplicates(key_columns, keep="first")
@@ -386,6 +410,11 @@ def in_sentence(label: str) -> str:
     first_word = label.split()[0]
     starts_with_acronym = sum(character.isupper() for character in first_word) > 1
     return label if starts_with_acronym else label[0].lower() + label[1:]
+
+
+def format_parameters(parameters: dict) -> str:
+    """'max_depth 3, min_samples_leaf 5' from a dictionary of tuned hyperparameters."""
+    return ", ".join(f"{name} {value}" for name, value in parameters.items()) if parameters else "none"
 
 
 def join_names(names: list[str]) -> str:
@@ -510,9 +539,7 @@ def load_nuts2_boundaries():
     """EU27 and neighbouring NUTS 2 boundaries (GISCO NUTS 2024) in the ETRS89-LAEA projection."""
     import geopandas as gpd
 
-    boundary_path = RAW_DATA_DIR / "NUTS_RG_20M_2024_4326_LEVL_2.geojson"
-    if not boundary_path.exists():
-        raise FileNotFoundError(f"{boundary_path} not found. Run `python src/02_build_panel.py` first.")
+    boundary_path = require_file(RAW_DATA_DIR / "NUTS_RG_20M_2024_4326_LEVL_2.geojson", "02_build_panel.py")
     boundaries = gpd.read_file(boundary_path)[["NUTS_ID", "CNTR_CODE", "geometry"]].to_crs(epsg=3035)
     return boundaries.rename(columns={"NUTS_ID": "geo", "CNTR_CODE": "country"})
 

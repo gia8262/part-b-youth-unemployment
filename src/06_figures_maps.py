@@ -5,7 +5,7 @@ Reads
     data/processed/nuts_lookup.csv                     region names
     outputs/tables/tab_28_stage1_test_predictions.csv  test residuals of the preferred Stage 1 model
     outputs/tables/tab_34_forecast_2026_by_region.csv  forward prediction for 2026
-    outputs/tables/stage1_summary.json, stage2_summary.json
+    outputs/tables/stage1_summary.json, stage2_summary.json, panel_summary.json
     data/raw/NUTS_RG_20M_2024_4326_LEVL_2.geojson      region boundaries
     .env (optional)                                    ADZUNA_APP_ID, ADZUNA_APP_KEY
     data/raw/lfst_r_lfu3rt.csv, demo_r_pjangrp3.csv    only for the optional Adzuna figure
@@ -36,6 +36,7 @@ from datetime import date
 
 import pandas as pd
 
+from modelling import MODEL_LABELS
 from utils import (
     COLOR_BLUE,
     COLOR_TEXT_MUTED,
@@ -43,11 +44,14 @@ from utils import (
     FIGURES_DIR,
     FORECAST_TARGET_YEAR,
     MAP_INSET_NOTE,
+    MAX_CARRY_FORWARD_YEARS,
     PROCESSED_DATA_DIR,
     RAW_DATA_DIR,
     REPO_ROOT,
     SEQUENTIAL_BLUES,
     SOURCE_NOTE_MAP,
+    STAGE2_EXTRA_FEATURES,
+    STRUCTURAL_FEATURES,
     TABLES_DIR,
     TARGET_COLUMN,
     YOUTH_UNEMPLOYMENT_MAP_BREAKS,
@@ -57,6 +61,7 @@ from utils import (
     plot_nuts2_choropleth,
     print_section,
     read_raw_dataset_long,
+    require_file,
     save_figure,
     save_table,
     write_caption,
@@ -78,6 +83,14 @@ CHANGE_CLASS_LABELS = [
     "fall of more than 3", "fall of 1.5 to 3", "fall of 0.5 to 1.5", "change below 0.5",
     "rise of 0.5 to 1.5", "rise of 1.5 to 3", "rise of more than 3",
 ]
+
+
+def plain_model_description(preferred: dict) -> str:
+    """The preferred Stage 2 model in words a reader of the deck understands,
+    e.g. 'random forest using last year's rate, 21 regional indicators and the country'."""
+    indicators = len(STRUCTURAL_FEATURES) + (len(STAGE2_EXTRA_FEATURES) if preferred["feature_set"] == "with_ai_oja" else 0)
+    last_year = "last year's rate, " if preferred["specification"] == "autoregressive" else ""
+    return f"{in_sentence(MODEL_LABELS[preferred['model']])} using {last_year}{indicators} regional indicators and the country"
 
 
 # --------------------------------------------------------------------------- #
@@ -121,47 +134,73 @@ def map_test_residuals(predictions: pd.DataFrame, stage1_summary: dict, region_n
     )
 
 
-def map_prediction(forecast: pd.DataFrame, stage2_summary: dict) -> None:
+def map_prediction(forecast: pd.DataFrame, stage2_summary: dict, panel_summary: dict) -> None:
     """fig_15: predicted youth unemployment rate 2026, the stakeholder-facing map."""
+    preferred, info = stage2_summary["preferred"], stage2_summary["forecast_2026"]
     prediction = forecast.set_index("geo")["predicted_2026"]
     figure, axis = plt.subplots(figsize=(7.6, 7.4))
     plot_nuts2_choropleth(axis, prediction, RATE_CLASS_BREAKS, SEQUENTIAL_BLUES,
-                          f"Predicted youth unemployment\nrate 15-29 in {FORECAST_YEAR}, %")
+                          f"Predicted youth unemployment\nrate 15-29 in {FORECAST_YEAR}, %", no_data_label="no prediction")
     axis.set_title(f"Predicted youth unemployment rate (15-29) by NUTS 2 region, {FORECAST_YEAR}\n"
-                   f"(model: {in_sentence(stage2_summary['preferred']['description'])})")
+                   f"(model: {plain_model_description(preferred)})")
     save_figure(figure, "fig_15_map_prediction_2026", source_note=SOURCE_NOTE_MAP)
 
-    top = forecast.nlargest(5, "predicted_2026")
-    fallback = forecast[forecast["model_used"].str.contains("fallback")]
+    predicted = forecast.dropna(subset=["predicted_2026"])
+    top = predicted.nlargest(5, "predicted_2026")
+    not_predicted = info.get("regions_without_prediction", [])
+    not_predicted_sentence = ""
+    if not_predicted:
+        not_predicted_sentence = (f"{join_names(not_predicted)} {'has' if len(not_predicted) == 1 else 'have'} no prediction "
+                                  "(hatched): Eurostat has published no total unemployment rate for "
+                                  f"{'it' if len(not_predicted) == 1 else 'them'} in "
+                                  f"{OBSERVED_YEAR - MAX_CARRY_FORWARD_YEARS}-{OBSERVED_YEAR}, and that predictor is never "
+                                  "filled in from other regions. ")
+    fallback = predicted[predicted["model_used"].str.contains("fallback")]
     fallback_sentence = ""
     if len(fallback):
-        fallback_sentence = (f"for the {len(fallback)} regions without a published {OBSERVED_YEAR} rate the prediction comes "
-                             f"from the fallback model ({join_names(sorted(fallback['model_used'].unique()))}), because "
-                             "the autoregressive version needs last year's value. ")
-    above_20 = forecast[forecast["predicted_2026"] >= 20]
+        fallback_sentence = (f"For the {len(fallback)} regions without a published {OBSERVED_YEAR} rate the prediction comes "
+                             "from the same model without last year's rate. ")
+    above_20 = predicted[predicted["predicted_2026"] >= 20]
     above_20_by_country = above_20["country_name"].value_counts()
-    carried_forward = stage2_summary["forecast_2026"].get("features_carried_forward", [])
+
+    # Features of the latest year that are not published yet (the published figure is in PPS, not in logs).
+    carried_forward = [label.replace(" (log PPS)", "") for label in info.get("features_carried_forward", [])]
     carried_sentence = ""
     if carried_forward:
-        carried_sentence = (f"{join_names(carried_forward)} for {OBSERVED_YEAR} {'is' if len(carried_forward) == 1 else 'are'} "
-                            "not published yet and were carried forward from the latest available year. ")
-    info = stage2_summary["forecast_2026"]
-    test_error = stage2_summary["preferred"]["test"]
-    band_half_width = (forecast["interval_high"] - forecast["interval_low"]).median() / 2
+        one = len(carried_forward) == 1
+        carried_sentence = (f"{join_names(carried_forward)} for {OBSERVED_YEAR} {'is' if one else 'are'} not published yet and "
+                            f"{'was' if one else 'were'} carried forward from the latest available year. ")
+    break_sentence = "".join(
+        f"The {row['year']} figure for {in_sentence(row['label'])} in {row['country_name']} carries Eurostat's "
+        f"break-in-series flag and lies {abs(row['mean_change_points']):.0f} points "
+        f"{'above' if row['mean_change_points'] > 0 else 'below'} the previous one, so the predictions for the "
+        f"{row['regions']} regions of {row['country_name']} rest on a figure that is not comparable with earlier years. "
+        for row in panel_summary["series_breaks_in_latest_feature_year"] if row["notable"])
+
+    # The band is proportional to the prediction: its width in points for a typical region and for the highest rate.
+    band_half_width = (predicted["interval_high"] - predicted["interval_low"]) / 2
+    by_flag = info["band_coverage_by_flag"]
+    coverage_pct = 100 * info["interval_coverage"]
+    flag_sentence = (f"For test values that carry Eurostat's low-reliability flag the band held "
+                     f"{by_flag['flagged_inside_pct']:.0f}%, for the others {by_flag['unflagged_inside_pct']:.0f}%"
+                     + ("; it is too narrow for small regions. " if by_flag["flagged_inside_pct"] < coverage_pct - 5 else ". "))
+    test_error = preferred["test"]
     write_caption(
         "fig_15_map_prediction_2026",
         f"Forward prediction: youth unemployment rate (15-29) in {FORECAST_YEAR} by NUTS 2 region",
-        f"""The map applies the preferred Stage 2 model ({in_sentence(stage2_summary['preferred']['description'])}), refitted on
-        target years 2024-2025, to the {OBSERVED_YEAR} values of the features. It covers all {len(forecast)} EU27
-        NUTS 2 regions; {fallback_sentence}The
+        f"""The map applies the preferred Stage 2 model ({plain_model_description(preferred)}), refitted on target years
+        {OBSERVED_YEAR - 1}-{OBSERVED_YEAR}, to the {OBSERVED_YEAR} values of the features. It covers {len(predicted)} of
+        the {len(forecast)} EU27 NUTS 2 regions. {not_predicted_sentence}{fallback_sentence}The
         predicted rate has a mean of {info['mean']:.1f}% and a median of {info['median']:.1f}% and ranges from
         {info['min']:.1f}% to {info['max']:.1f}%. {len(above_20)} regions are predicted at 20% or more
         ({join_names([f"{count} in {country}" for country, count in above_20_by_country.items()])}); the
         five highest are {join_names([f"{row.region_name} ({row.geo}, {row.predicted_2026:.1f}%)" for row in top.itertuples()])}.
         On the {OBSERVED_YEAR} test year this model had an RMSE of {test_error['rmse']:.2f} points and a mean absolute
-        error of {test_error['mae']:.2f}, and {int(info['interval_coverage'] * 100)}% of its errors fell within about
-        {band_half_width:.1f} points of the prediction, so differences between neighbouring colour classes are
-        often within the error margin. {carried_sentence}{MAP_INSET_NOTE}""",
+        error of {test_error['mae']:.2f}. {coverage_pct:.0f}% of the test values lay between
+        {100 * (info['band_low_factor'] - 1):+.0f}% and {100 * (info['band_high_factor'] - 1):+.0f}% of the prediction,
+        which is about {band_half_width.median():.1f} points either side for a typical region and about
+        {band_half_width.max():.0f} for the highest rate, so differences between neighbouring colour classes are
+        often within the error margin. {flag_sentence}{carried_sentence}{break_sentence}{MAP_INSET_NOTE}""",
     )
 
 
@@ -175,7 +214,8 @@ def maps_observed_and_predicted(region_year: pd.DataFrame, forecast: pd.DataFram
     plot_nuts2_choropleth(axes[0], observed, RATE_CLASS_BREAKS, SEQUENTIAL_BLUES, "Rate 15-29, %",
                           no_data_label="not published")
     axes[0].set_title(f"Observed {OBSERVED_YEAR}")
-    plot_nuts2_choropleth(axes[1], prediction, RATE_CLASS_BREAKS, SEQUENTIAL_BLUES, "Rate 15-29, %")
+    plot_nuts2_choropleth(axes[1], prediction, RATE_CLASS_BREAKS, SEQUENTIAL_BLUES, "Rate 15-29, %",
+                          no_data_label="no prediction")
     axes[1].set_title(f"Predicted {FORECAST_YEAR}")
     plot_nuts2_choropleth(axes[2], change, CHANGE_CLASS_BREAKS, DIVERGING_BLUE_RED_MAP, "Percentage points",
                           class_labels=CHANGE_CLASS_LABELS, no_data_label=f"no {OBSERVED_YEAR} value")
@@ -354,19 +394,26 @@ def optional_adzuna_step(lookup: pd.DataFrame) -> None:
 # --------------------------------------------------------------------------- #
 # Main
 # --------------------------------------------------------------------------- #
+def read_summary(file_name: str, written_by: str) -> dict:
+    """Read one of the JSON summaries in outputs/tables/."""
+    return json.loads(require_file(TABLES_DIR / file_name, written_by).read_text(encoding="utf-8"))
+
+
 def main() -> None:
-    region_year = pd.read_csv(PROCESSED_DATA_DIR / "region_year_indicators.csv")
-    lookup = pd.read_csv(PROCESSED_DATA_DIR / "nuts_lookup.csv")
-    predictions = pd.read_csv(TABLES_DIR / "tab_28_stage1_test_predictions.csv")
-    forecast = pd.read_csv(TABLES_DIR / "tab_34_forecast_2026_by_region.csv")
-    stage1_summary = json.loads((TABLES_DIR / "stage1_summary.json").read_text(encoding="utf-8"))
-    stage2_summary = json.loads((TABLES_DIR / "stage2_summary.json").read_text(encoding="utf-8"))
+    """Draw the three maps with their captions, then the Adzuna figure if a key is present."""
+    region_year = pd.read_csv(require_file(PROCESSED_DATA_DIR / "region_year_indicators.csv", "02_build_panel.py"))
+    lookup = pd.read_csv(require_file(PROCESSED_DATA_DIR / "nuts_lookup.csv", "02_build_panel.py"))
+    predictions = pd.read_csv(require_file(TABLES_DIR / "tab_28_stage1_test_predictions.csv", "04_models_stage1.py"))
+    forecast = pd.read_csv(require_file(TABLES_DIR / "tab_34_forecast_2026_by_region.csv", "05_models_stage2.py"))
+    stage1_summary = read_summary("stage1_summary.json", "04_models_stage1.py")
+    stage2_summary = read_summary("stage2_summary.json", "05_models_stage2.py")
+    panel_summary = read_summary("panel_summary.json", "02_build_panel.py")
     region_names = lookup.set_index("code")["name"]
     country_names = lookup.drop_duplicates("country").set_index("country")["country_name"]
 
     print_section("MAPS")
     map_test_residuals(predictions, stage1_summary, region_names, country_names)
-    map_prediction(forecast, stage2_summary)
+    map_prediction(forecast, stage2_summary, panel_summary)
     maps_observed_and_predicted(region_year, forecast)
 
     print_section("OPTIONAL: ADZUNA JUNIOR-ADS FIGURE")

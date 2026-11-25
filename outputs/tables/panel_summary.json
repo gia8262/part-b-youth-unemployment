@@ -1,0 +1,285 @@
+{
+  "target_missing": {
+    "stage 1": {
+      "grid_region_years": 2440,
+      "published": 2148,
+      "missing": 292,
+      "missing_withheld_low_reliability": 274,
+      "missing_by_country": {
+        "Germany": 160,
+        "Poland": 43,
+        "Portugal": 31,
+        "Austria": 13,
+        "Finland": 10,
+        "Italy": 10,
+        "France": 9,
+        "Slovakia": 8,
+        "Romania": 4,
+        "Bulgaria": 3,
+        "Hungary": 1
+      },
+      "regions_never_published": [
+        "AT11",
+        "DE23",
+        "DEB2",
+        "FI20"
+      ],
+      "total_unemployment_median_missing_rows": 3.3,
+      "total_unemployment_median_published_rows": 6.2,
+      "missing_rows_with_total_unemployment": 255
+    },
+    "stage 2": {
+      "grid_region_years": 488,
+      "published": 418,
+      "missing": 70,
+      "missing_withheld_low_reliability": 70,
+      "missing_by_country": {
+        "Germany": 39,
+        "Poland": 13,
+        "Portugal": 4,
+        "Italy": 3,
+        "Romania": 3,
+        "Austria": 2,
+        "Finland": 2,
+        "Slovakia": 2,
+        "Bulgaria": 1,
+        "France": 1
+      },
+      "regions_never_published": [
+        "AT11",
+        "DE22",
+        "DE23",
+        "DE24",
+        "DE26",
+        "DE27",
+        "DE50",
+        "DE72",
+        "DE73",
+        "DE80",
+        "DE91",
+        "DE93",
+        "DEB1",
+        "DEB2",
+        "DEC0",
+        "DED2",
+        "DED4",
+        "DED5",
+        "DEG0",
+        "FI20",
+        "ITC2",
+        "PL42",
+        "PL43",
+        "PL52",
+        "PL62",
+        "PL72",
+        "PL84",
+        "PT20",
+        "PT30",
+        "RO32",
+        "SK01"
+      ],
+      "total_unemployment_median_missing_rows": 3.3,
+      "total_unemployment_median_published_rows": 5.8,
+      "missing_rows_with_total_unemployment": 64
+    }
+  },
+  "rows_dropped_predictor_not_published": {
+    "stage 1": [
+      "Mayotte (FRY5) 2024"
+    ],
+    "stage 2": [
+      "Mayotte (FRY5) 2024"
+    ]
+  },
+  "forecast_regions_without_a_predictor": [
+    "Trier (DEB2)",
+    "\u00c5land (FI20)",
+    "Lubuskie (PL43)"
+  ],
+  "duplicate_region_year_keys": {
+    "panel_stage1": 0,
+    "panel_stage2": 0,
+    "forecast_rows": 0
+  },
+  "lag_check": {
+    "panel_stage1": {
+      "feature_cells_compared": 45087,
+      "feature_cells_differing": 0,
+      "feature_cells_equal_to_target_year_value": 2311,
+      "lagged_target_cells_differing": 0
+    },
+    "panel_stage2": {
+      "feature_cells_compared": 9591,
+      "feature_cells_differing": 0,
+      "feature_cells_equal_to_target_year_value": 722,
+      "lagged_target_cells_differing": 0
+    },
+    "forecast_rows": {
+      "feature_cells_compared": 5612,
+      "feature_cells_differing": 0,
+      "feature_cells_equal_to_target_year_value": 0,
+      "lagged_target_cells_differing": 0
+    }
+  },
+  "feature_gaps": {
+    "stage 1": {
+      "feature_cells": 45087,
+      "imputed_cells": 1288,
+      "imputed_cells_pct": 2.856699270299643,
+      "withheld_cells": 598,
+      "withheld_pct_of_imputed": 46.42857142857143,
+      "rows_with_an_imputed_feature_pct": 31.718677224033538,
+      "by_feature": {
+        "hh_internet_access_lag1": {
+          "imputed_cells": 46,
+          "withheld_cells": 3
+        },
+        "internet_daily_use_lag1": {
+          "imputed_cells": 43,
+          "withheld_cells": 0
+        },
+        "internet_use_last_3m_lag1": {
+          "imputed_cells": 43,
+          "withheld_cells": 0
+        },
+        "internet_banking_lag1": {
+          "imputed_cells": 43,
+          "withheld_cells": 0
+        },
+        "social_network_use_lag1": {
+          "imputed_cells": 68,
+          "withheld_cells": 0
+        },
+        "online_purchase_12m_lag1": {
+          "imputed_cells": 43,
+          "withheld_cells": 0
+        },
+        "emp_share_info_comm_lag1": {
+          "imputed_cells": 189,
+          "withheld_cells": 188
+        },
+        "emp_share_industry_lag1": {
+          "imputed_cells": 23,
+          "withheld_cells": 23
+        },
+        "emp_share_high_tech_lag1": {
+          "imputed_cells": 140,
+          "withheld_cells": 139
+        },
+        "rd_expenditure_pct_gdp_lag1": {
+          "imputed_cells": 385,
+          "withheld_cells": 0
+        },
+        "tertiary_attainment_25_64_lag1": {
+          "imputed_cells": 5,
+          "withheld_cells": 0
+        },
+        "tertiary_attainment_25_34_lag1": {
+          "imputed_cells": 5,
+          "withheld_cells": 0
+        },
+        "early_leavers_18_24_lag1": {
+          "imputed_cells": 242,
+          "withheld_cells": 237
+        },
+        "adult_learning_25_64_lag1": {
+          "imputed_cells": 13,
+          "withheld_cells": 8
+        }
+      }
+    },
+    "stage 2": {
+      "feature_cells": 9591,
+      "imputed_cells": 253,
+      "imputed_cells_pct": 2.6378896882494005,
+      "withheld_cells": 120,
+      "withheld_pct_of_imputed": 47.430830039525695,
+      "rows_with_an_imputed_feature_pct": 36.45083932853717,
+      "by_feature": {
+        "hh_internet_access_lag1": {
+          "imputed_cells": 3,
+          "withheld_cells": 0
+        },
+        "internet_daily_use_lag1": {
+          "imputed_cells": 3,
+          "withheld_cells": 0
+        },
+        "internet_use_last_3m_lag1": {
+          "imputed_cells": 3,
+          "withheld_cells": 0
+        },
+        "internet_banking_lag1": {
+          "imputed_cells": 3,
+          "withheld_cells": 0
+        },
+        "social_network_use_lag1": {
+          "imputed_cells": 28,
+          "withheld_cells": 0
+        },
+        "online_purchase_12m_lag1": {
+          "imputed_cells": 3,
+          "withheld_cells": 0
+        },
+        "emp_share_info_comm_lag1": {
+          "imputed_cells": 32,
+          "withheld_cells": 32
+        },
+        "emp_share_industry_lag1": {
+          "imputed_cells": 4,
+          "withheld_cells": 4
+        },
+        "emp_share_high_tech_lag1": {
+          "imputed_cells": 20,
+          "withheld_cells": 20
+        },
+        "rd_expenditure_pct_gdp_lag1": {
+          "imputed_cells": 85,
+          "withheld_cells": 0
+        },
+        "early_leavers_18_24_lag1": {
+          "imputed_cells": 64,
+          "withheld_cells": 64
+        },
+        "oja_ict_specialist_share_lag1": {
+          "imputed_cells": 5,
+          "withheld_cells": 0
+        }
+      }
+    }
+  },
+  "series_breaks_in_latest_feature_year": [
+    {
+      "feature": "social_network_use_lag1",
+      "label": "Social network users",
+      "country": "FR",
+      "country_name": "France",
+      "regions": 26,
+      "year": 2025,
+      "mean_change_points": 26.371923076923075,
+      "mean_change_in_sd": 2.1822992134460053,
+      "notable": true
+    },
+    {
+      "feature": "early_leavers_18_24_lag1",
+      "label": "Early leavers from education 18-24",
+      "country": "DK",
+      "country_name": "Denmark",
+      "regions": 5,
+      "year": 2025,
+      "mean_change_points": -0.060000000000000143,
+      "mean_change_in_sd": -0.0117300840915023,
+      "notable": false
+    },
+    {
+      "feature": "adult_learning_25_64_lag1",
+      "label": "Adult learning participation 25-64",
+      "country": "DK",
+      "country_name": "Denmark",
+      "regions": 5,
+      "year": 2025,
+      "mean_change_points": -0.15999999999999942,
+      "mean_change_in_sd": -0.02142344158024879,
+      "notable": false
+    }
+  ]
+}

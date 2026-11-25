@@ -17,13 +17,15 @@ How it works, for every dataset in DATASET_PULLS:
     1. print the dataset's dimensions and, for each dimension we filter on, every
        code that exists in the dataset with its label (codes are inspected, never guessed);
     2. check that every code we ask for exists; stop with a clear error if not;
-    3. pull the filtered data with flags, save it, and log the pull.
+    3. pull the filtered data with flags and check what came back: exactly the requested
+       codes, no duplicate series, numeric values; then save it and log the pull.
 
 Caching: a dataset that is already in data/raw/ is NOT downloaded again, so the
-analysis stays on one data vintage and a re-run needs no network connection. Use
-`--refresh` to re-download everything (this overwrites the cached files) or
-`--only <code> [<code> ...]` for selected datasets. The two summary tables are always
-rebuilt from the cached files and the pull log.
+analysis stays on one data vintage and a re-run needs no network connection.
+`--refresh` re-downloads every table and overwrites the cached files; add
+`--only <code> [<code> ...]` to limit a run, or a refresh, to the tables named (without
+`--refresh`, a table that is already cached is still not downloaded). The two summary
+tables are always rebuilt from the cached files and the pull log.
 
 If a pull fails the script stops and reports the dataset code. It never substitutes,
 simulates or fills in values.
@@ -47,9 +49,9 @@ from utils import (
     FIRST_PULL_YEAR,
     PULL_LOG_PATH,
     RAW_DATA_DIR,
+    add_geo_columns,
     is_eu27_nuts2,
     melt_eurostat_wide_to_long,
-    add_geo_columns,
     print_section,
     read_raw_dataset,
     save_table,
@@ -307,8 +309,30 @@ def pull_dataset(dataset: dict) -> pd.DataFrame:
     )
 
 
+def series_key_columns(wide_table: pd.DataFrame) -> list[str]:
+    """Columns that identify one series of a raw table: its dimensions and the geo code."""
+    return [column for column in wide_table.columns if not str(column).endswith(("_value", "_flag"))]
+
+
+def check_returned_codes(dataset: dict, wide_table: pd.DataFrame) -> None:
+    """Stop if a filtered dimension of the returned table does not hold exactly the requested codes.
+
+    A code that exists in the dataset but has no rows for our other filters would otherwise
+    go unnoticed until an indicator turns out empty.
+    """
+    for dimension, requested_codes in dataset["filters"].items():
+        returned_codes = set(wide_table[dimension].astype(str).unique())
+        if returned_codes != set(requested_codes):
+            raise RuntimeError(f"{dataset['code']}: dimension '{dimension}' returned {sorted(returned_codes)}, "
+                               f"requested {sorted(requested_codes)}.")
+
+
 def describe_pull(code: str, wide_table: pd.DataFrame) -> dict:
-    """Numbers for the pull log and the summary table, computed from the raw table."""
+    """Numbers for the pull log and the summary table, computed from the raw table.
+
+    Includes the data checks done straight after import: duplicate series (exact match on
+    the key columns) and the range of the values.
+    """
     long_table = add_geo_columns(melt_eurostat_wide_to_long(wide_table))
     observed = long_table.dropna(subset=["value"])
     periods_with_data = sorted(observed["period"].unique())
@@ -317,11 +341,16 @@ def describe_pull(code: str, wide_table: pd.DataFrame) -> dict:
     return {
         "code": code,
         "rows": len(wide_table),
+        "duplicate_series": int(wide_table.duplicated(series_key_columns(wide_table)).sum()),
         "observations": len(observed),
+        "value_min": float(observed["value"].min()) if len(observed) else float("nan"),
+        "value_max": float(observed["value"].max()) if len(observed) else float("nan"),
         "years_covered": f"{periods_with_data[0]} to {periods_with_data[-1]}" if periods_with_data else "none",
         "periods_with_data": len(periods_with_data),
         "geo_codes_count": observed["geo"].nunique(),
-        "eu27_nuts2_regions": len(eu27_nuts2_codes),
+        # Every 4-character EU27 code with a value in any year, so codes of older NUTS
+        # versions are counted too (tab_04 gives the match with the NUTS 2024 list).
+        "eu27_nuts2_codes": len(eu27_nuts2_codes),
         "eu27_countries_with_nuts2": eu27_observed.loc[eu27_observed["geo_level"] == "NUTS2", "country"].nunique(),
         "eu27_countries_any_level": eu27_observed["country"].nunique(),
     }
@@ -418,10 +447,14 @@ def build_summary_tables() -> None:
             "content": dataset["content"],
             "filters": logged.get("filters", ""),
             "series_rows": description["rows"],
+            "duplicate_series": description["duplicate_series"],
             "observations": description["observations"],
+            "value_min": description["value_min"],
+            "value_max": description["value_max"],
             "years_covered": description["years_covered"],
+            "periods_with_data": description["periods_with_data"],
             "geo_codes": description["geo_codes_count"],
-            "eu27_nuts2_regions": description["eu27_nuts2_regions"],
+            "eu27_nuts2_codes_all_versions": description["eu27_nuts2_codes"],
             "eu27_countries_with_nuts2": description["eu27_countries_with_nuts2"],
             "eu27_countries_any_level": description["eu27_countries_any_level"],
             "eurostat_last_update": str(logged.get("eurostat_last_update", ""))[:10],
@@ -430,6 +463,8 @@ def build_summary_tables() -> None:
         })
     download_summary = pd.DataFrame(summary_rows)
     print(download_summary.drop(columns=["content", "group", "filters", "access_link"]).to_string(index=False))
+    print(f"\n  data check: {int(download_summary['duplicate_series'].sum())} duplicate series in "
+          f"{len(download_summary)} tables (exact match on dimensions and geo code)")
     save_table(download_summary, "tab_01_download_summary")
 
     print_section(f"TERRITORIAL LEVEL PER COUNTRY, ICT SURVEY AND AI TABLES (feature years {FIRST_FEATURE_YEAR}+)")
@@ -452,6 +487,7 @@ def build_summary_tables() -> None:
 # Main
 # --------------------------------------------------------------------------- #
 def main() -> None:
+    """Download every dataset that is not cached yet, then rebuild the two summary tables."""
     parser = argparse.ArgumentParser(description="Download and cache the Eurostat datasets.")
     parser.add_argument("--refresh", action="store_true",
                         help="re-download datasets even if cached (overwrites data/raw/<code>.csv)")
@@ -489,13 +525,15 @@ def main() -> None:
         last_update = catalogue_row["last update of data"].iloc[0] if len(catalogue_row) else ""
 
         wide_table = pull_dataset(dataset)
+        check_returned_codes(dataset, wide_table)   # before the old cached file is overwritten
         wide_table.to_csv(raw_path, index=False)
         pull_description = describe_pull(code, wide_table)
         append_to_pull_log(pull_description, dataset["filters"], last_update)
         print(
             f"  pulled {pull_description['rows']} series rows, {pull_description['observations']} observations, "
             f"{pull_description['years_covered']}, {pull_description['geo_codes_count']} geo codes "
-            f"({pull_description['eu27_nuts2_regions']} EU27 NUTS 2) -> {raw_path.name}"
+            f"({pull_description['eu27_nuts2_codes']} EU27 NUTS 2 codes), "
+            f"{pull_description['duplicate_series']} duplicate series -> {raw_path.name}"
         )
         time.sleep(SECONDS_BETWEEN_REQUESTS)
 

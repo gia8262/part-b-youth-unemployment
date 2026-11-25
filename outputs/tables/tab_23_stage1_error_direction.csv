@@ -1,4 +1,4 @@
-model,is_preferred_overall,high_need_threshold_pct,n,mean_error_bias,under_predicted_n,under_predicted_pct,mean_under_prediction,under_by_more_than_3_points,largest_under_prediction,over_predicted_n,over_predicted_pct,mean_over_prediction,over_by_more_than_3_points,largest_over_prediction,rmse_high_need_regions,rmse_other_regions,high_need_region_years,high_need_correctly_flagged,high_need_missed,false_alarms,high_need_among_top_predictions
-Random forest (structural),no,17.025,404,0.873,270,66.832,2.016,59,11.333,134,33.168,1.430,14,15.107,3.514,2.217,101,69,32,13,80
-Random forest (autoregressive),yes,17.025,404,0.721,269,66.584,1.861,57,10.155,135,33.416,1.550,15,15.879,3.411,2.250,101,70,31,14,81
-Baseline B1: persistence,no,17.025,404,-0.023,211,52.228,1.792,33,12.400,183,45.297,2.117,36,20.600,3.661,2.679,101,79,22,21,79
+model,is_preferred_overall,high_need_threshold_pct,n,mean_error_bias,under_predicted_n,under_predicted_pct,mean_under_prediction,under_by_more_than_3_points,largest_under_prediction,over_predicted_n,over_predicted_pct,mean_over_prediction,over_by_more_than_3_points,largest_over_prediction,rmse_high_need_regions,rmse_other_regions,high_need_region_years,high_need_correctly_flagged,high_need_missed,false_alarms,recall_pct,precision_pct,high_need_among_top_predictions
+Random forest (structural),no,17.025,404,0.873,269,66.584,2.023,61,10.950,135,33.416,1.419,14,14.984,3.513,2.219,101,70,31,13,69.307,84.337,80
+Random forest (autoregressive),yes,17.025,404,0.717,272,67.327,1.837,56,9.742,132,32.673,1.589,14,15.462,3.394,2.246,101,68,33,14,67.327,82.927,81
+Baseline B1: persistence,no,17.025,404,-0.023,211,52.228,1.792,33,12.400,183,45.297,2.117,36,20.600,3.661,2.679,101,79,22,21,78.218,79.000,79

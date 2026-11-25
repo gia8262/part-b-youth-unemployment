@@ -11,9 +11,11 @@ Writes (outputs/tables/, CSV and Markdown)
     tab_11_sample_composition_by_country   regions, region-years and low-reliability share per country
     tab_12_sample_composition_by_year      region-years and low-reliability share per target year
     tab_13_descriptive_statistics          mean, sd, min, max, missing % of target and features
-    tab_14_iqr_outliers                    values outside the 1.5 x IQR fences (inspected, not removed)
+    tab_14_iqr_outliers                    values outside the 1.5 x IQR fences (inspected, not removed),
+                                           with the skewness before and after the log transformation
     tab_15_correlation_with_target         correlation of each lagged feature with the target
     tab_16_high_feature_correlations       feature pairs with |r| >= 0.80 (multicollinearity)
+    descriptives_summary.json              duplicate-key check and the key facts about the predictive problem
 
 Writes (outputs/figures/, PNG 300 dpi)
     fig_01_target_distribution             histogram and boxplot by year
@@ -30,6 +32,8 @@ Run from the repository root:  python src/03_descriptives.py
 
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pandas as pd
 
@@ -44,6 +48,7 @@ from utils import (
     COUNTRY_GROUP_OF,
     COVID_TARGET_YEARS,
     DIVERGING_BLUE_RED,
+    EU27_COUNTRY_NAMES,
     FEATURE_GROUP,
     LAGGED_TARGET_COLUMN,
     LATEST_TARGET_YEAR,
@@ -54,7 +59,9 @@ from utils import (
     SOURCE_NOTE_MAP,
     STAGE2_EXTRA_FEATURES,
     STRUCTURAL_FEATURES,
+    TABLES_DIR,
     TARGET_COLUMN,
+    VERY_HIGH_RATE_PCT,
     YOUTH_UNEMPLOYMENT_MAP_BREAKS,
     apply_plot_style,
     feature_label,
@@ -62,6 +69,7 @@ from utils import (
     join_names,
     plot_nuts2_choropleth,
     print_section,
+    require_file,
     save_figure,
     save_table,
     write_caption,
@@ -123,9 +131,12 @@ def sample_composition_tables(panel: pd.DataFrame, lookup: pd.DataFrame) -> tupl
 
 def descriptive_statistics(panel_stage1: pd.DataFrame, panel_stage2: pd.DataFrame,
                            data_dictionary: pd.DataFrame) -> pd.DataFrame:
-    """Mean, sd, min, max and missing share of the target and every feature."""
+    """Mean, sd, min, max and missing share of the target and every feature.
+
+    For a feature the missing share is the share of region-years without a value before
+    imputation; all of these cells are imputed, so the same number is the imputed share.
+    """
     missing_before = data_dictionary.set_index("variable")["missing_before_imputation_pct"]
-    imputed_share = data_dictionary.set_index("variable")["imputed_pct"]
 
     def describe(panel: pd.DataFrame, column: str, panel_label: str, raw_scale: bool = False) -> dict:
         values = np.exp(panel[column]) if raw_scale else panel[column]
@@ -139,11 +150,10 @@ def descriptive_statistics(panel_stage1: pd.DataFrame, panel_stage2: pd.DataFram
             "panel": panel_label, "n": int(values.notna().sum()),
             "mean": values.mean(), "sd": values.std(), "min": values.min(),
             "median": values.median(), "max": values.max(),
-            # For the target columns this is the share missing in the panel; for
-            # features it is the share that was missing before imputation.
-            "missing_pct": (100 * panel[column].isna().mean() if "youth_unemp" in column
-                            else missing_before.get(column, np.nan)),
-            "imputed_pct": 0.0 if "youth_unemp" in column else imputed_share.get(column, np.nan),
+            # For the target columns this is the share missing in the panel (never imputed);
+            # for features the share that was missing before imputation.
+            "missing_before_imputation_pct": (100 * panel[column].isna().mean() if "youth_unemp" in column
+                                              else missing_before.get(column, np.nan)),
         }
 
     rows = [describe(panel_stage1, TARGET_COLUMN, "stage 1"),
@@ -159,7 +169,11 @@ def descriptive_statistics(panel_stage1: pd.DataFrame, panel_stage2: pd.DataFram
 
 
 def iqr_outlier_table(panel_stage1: pd.DataFrame, panel_stage2: pd.DataFrame) -> pd.DataFrame:
-    """Outlier inspection: count values outside the 1.5 x IQR fences. Nothing is removed."""
+    """Outlier inspection: count values outside the 1.5 x IQR fences. Nothing is removed.
+
+    For the three logged variables the table also gives the skewness on the raw scale: a long
+    right tail is the reason for the log transformation.
+    """
     rows = []
     columns = [(panel_stage1, TARGET_COLUMN)] + [(panel_stage1, f) for f in STRUCTURAL_FEATURES] \
         + [(panel_stage2, f) for f in STAGE2_EXTRA_FEATURES]
@@ -175,6 +189,7 @@ def iqr_outlier_table(panel_stage1: pd.DataFrame, panel_stage2: pd.DataFrame) ->
             "q1": first_quartile, "q3": third_quartile, "lower_fence": lower_fence, "upper_fence": upper_fence,
             "n_below": below, "n_above": above, "outlier_pct": 100 * (below + above) / len(values),
             "skewness": values.skew(),
+            "skewness_before_log": np.exp(values).skew() if column.startswith("log_") else np.nan,
         })
     return pd.DataFrame(rows)
 
@@ -185,7 +200,8 @@ def iqr_outlier_table(panel_stage1: pd.DataFrame, panel_stage2: pd.DataFrame) ->
 def figure_target_distribution(panel: pd.DataFrame, by_year: pd.DataFrame) -> None:
     """fig_01: histogram of the target and boxplot by target year."""
     target = panel[TARGET_COLUMN]
-    figure, (axis_hist, axis_box) = plt.subplots(1, 2, figsize=(11, 4.2), gridspec_kw={"width_ratios": [1, 1.35]})
+    # 8.6 inches wide: the figure goes into the report, where a wider one would shrink too far.
+    figure, (axis_hist, axis_box) = plt.subplots(1, 2, figsize=(8.6, 3.7), gridspec_kw={"width_ratios": [1, 1.5]})
 
     axis_hist.hist(target, bins=np.arange(0, target.max() + 2.5, 2.5), color=COLOR_BLUE, edgecolor="white", linewidth=0.8)
     axis_hist.set_ylim(0, axis_hist.get_ylim()[1] * 1.12)   # headroom for the two labels
@@ -213,7 +229,8 @@ def figure_target_distribution(panel: pd.DataFrame, by_year: pd.DataFrame) -> No
     axis_box.text(np.mean(covid_positions), axis_box.get_ylim()[1] * 0.985, "COVID years", ha="center", va="top",
                   fontsize=8.5, color=COLOR_TEXT_MUTED)
     axis_box.set_xticks(range(len(years)))
-    axis_box.set_xticklabels([f"{year}\nn={count}" for year, count in zip(by_year["year"], by_year["region_years"])])
+    axis_box.set_xticklabels([f"{year}\nn={count}" for year, count in zip(by_year["year"], by_year["region_years"])],
+                             fontsize=7.5)
     axis_box.set_title("By target year")
     axis_box.set_ylabel("Youth unemployment rate 15-29 (%)")
     axis_box.grid(axis="x", visible=False)
@@ -221,7 +238,7 @@ def figure_target_distribution(panel: pd.DataFrame, by_year: pd.DataFrame) -> No
     save_figure(figure, "fig_01_target_distribution")
 
     first_year, last_year = by_year.iloc[0], by_year.iloc[-1]
-    high_rows = panel[target > 25]
+    high_rows = panel[target > VERY_HIGH_RATE_PCT]
     high_by_country = high_rows["country_name"].value_counts()
     top_high_countries = high_by_country.head(3)
     covid_median = by_year.loc[by_year["year"].isin(COVID_TARGET_YEARS), "median_youth_unemp_rate"].max()
@@ -231,13 +248,14 @@ def figure_target_distribution(panel: pd.DataFrame, by_year: pd.DataFrame) -> No
     regions_first = panel[panel["year"] == first_year["year"]].groupby("country_name")["geo"].nunique()
     regions_thinnest = panel[panel["year"] == thinnest_year].groupby("country_name")["geo"].nunique()
     lost_regions = (regions_first - regions_thinnest.reindex(regions_first.index).fillna(0)).sort_values(ascending=False)
-    break_share_2021 = 100 * panel.loc[panel["year"] == 2021, "target_series_break"].mean()
+    break_share_by_year = 100 * panel.groupby("year")["target_series_break"].mean()
+    break_year = int(break_share_by_year.idxmax())
     write_caption(
         "fig_01_target_distribution",
         "Distribution of the youth unemployment rate (15-29), Stage 1 panel",
         f"""The target is right-skewed: across {len(panel):,} region-years the mean is {target.mean():.1f}%
         and the median {target.median():.1f}% (skewness {target.skew():.2f}), with values from {target.min():.1f}% to
-        {target.max():.1f}%. {100 * len(high_rows) / len(panel):.1f}% of region-years exceed 25%;
+        {target.max():.1f}%. {100 * len(high_rows) / len(panel):.1f}% of region-years exceed {VERY_HIGH_RATE_PCT:.0f}%;
         {100 * top_high_countries.sum() / len(high_rows):.0f}% of those are in {join_names(list(top_high_countries.index))}.
         These are real values and are kept, and they are the cases where a prediction error is most
         costly for the stakeholder, which is why RMSE is the primary metric. Over time the distribution shifted
@@ -249,8 +267,8 @@ def figure_target_distribution(panel: pd.DataFrame, by_year: pd.DataFrame) -> No
         {int(first_year['region_years'])} in {int(first_year['year'])} to {int(by_year['region_years'].min())} in
         {thinnest_year}, because Eurostat does not publish estimates below its reliability limit; the largest
         losses are in {lost_regions.index[0]} ({int(lost_regions.iloc[0])} regions fewer) and
-        {lost_regions.index[1]} ({int(lost_regions.iloc[1])} fewer). In 2021, {break_share_2021:.0f}% of the values
-        carry Eurostat's break-in-series flag.""",
+        {lost_regions.index[1]} ({int(lost_regions.iloc[1])} fewer). In {break_year},
+        {break_share_by_year[break_year]:.0f}% of the values carry Eurostat's break-in-series flag.""",
     )
 
 
@@ -463,13 +481,27 @@ def figure_ai_oja_scatter(panel_stage2: pd.DataFrame) -> None:
     ai_within = within_country_correlation(multi_region_rows, "ai_ent_share_lag1")
     oja_within = within_country_correlation(latest, "oja_ict_specialist_share_lag1")
 
-    def describe_within(overall: float, within: float) -> str:
-        """Words for how the within-country correlation compares with the overall one."""
+    def describe_within(rows: pd.DataFrame, x_column: str, overall: float, within: float) -> str:
+        """Words for how the within-country correlation compares with the overall one.
+
+        A pattern inside countries is only called visible if it survives leaving out any one
+        country; with few countries a single one can produce the whole correlation.
+        """
         if abs(within) < NEGLIGIBLE_CORRELATION:
             return "close to zero, so the overall relationship reflects differences between countries"
+        without_one_country = {country: within_country_correlation(rows[rows["country"] != country], x_column)
+                               for country in sorted(rows["country"].unique())}
+        most_influential = min(without_one_country, key=lambda country: abs(without_one_country[country]))
+        weakest = without_one_country[most_influential]
+        if abs(weakest) < NEGLIGIBLE_CORRELATION or np.sign(weakest) != np.sign(within):
+            return (f"driven by one country: without {EU27_COUNTRY_NAMES[most_influential]} it is {weakest:.2f}, so there "
+                    "is no stable pattern inside countries")
+        stability = (f"(between {min(without_one_country.values()):.2f} and {max(without_one_country.values()):.2f} "
+                     "when any one country is left out)")
         if abs(within) < 0.5 * abs(overall):
-            return "weaker than the overall one, so much of the relationship reflects differences between countries"
-        return "of similar or larger size than the overall one, so the relationship is also visible inside countries"
+            return (f"weaker than the overall one {stability}, so much of the relationship reflects differences "
+                    "between countries")
+        return f"of similar or larger size than the overall one {stability}, so the relationship is also visible inside countries"
 
     write_caption(
         "fig_04_ai_oja_vs_youth_unemployment",
@@ -482,9 +514,10 @@ def figure_ai_oja_scatter(panel_stage2: pd.DataFrame) -> None:
         For those countries the AI variable can only separate countries, not regions. After removing country
         averages, the correlation for AI adoption is {ai_within:.2f} on the {len(multi_region_rows)} regions in
         {multi_region_rows['country'].nunique()} countries that publish regional AI data, which is
-        {describe_within(ai_overall, ai_within)}; this rests on a small set of countries
-        ({join_names(sorted(multi_region_rows['country'].unique()))}). For the job-ad share the within-country
-        correlation is {oja_within:.2f}, which is {describe_within(oja_overall, oja_within)}. The five largest
+        {describe_within(multi_region_rows, 'ai_ent_share_lag1', ai_overall, ai_within)}
+        (countries: {join_names(sorted(multi_region_rows['country'].unique()))}). For the job-ad share the within-country
+        correlation is {oja_within:.2f}, which is
+        {describe_within(latest, 'oja_ict_specialist_share_lag1', oja_overall, oja_within)}. The five largest
         job-ad shares (ringed) are in {join_names([f"{row.region_name} ({row.geo})" for row in top_regions.itertuples()])}.
         These are associations in one cross-section, not effects of AI. Colour shows the country group and the
         strip of codes names the countries, because 27 countries cannot be told apart by colour.""",
@@ -541,12 +574,45 @@ def figure_feature_boxplots(panel_stage1: pd.DataFrame, panel_stage2: pd.DataFra
 # --------------------------------------------------------------------------- #
 # Main
 # --------------------------------------------------------------------------- #
+def key_facts(panel_stage1: pd.DataFrame, panel_stage2: pd.DataFrame, region_year: pd.DataFrame) -> dict:
+    """Facts about the predictive problem that the report quotes; saved so they are computed once."""
+    with_lag = panel_stage1.dropna(subset=[LAGGED_TARGET_COLUMN])
+    year_on_year_change = with_lag[TARGET_COLUMN] - with_lag[LAGGED_TARGET_COLUMN]
+    target = panel_stage1[TARGET_COLUMN]
+    country_means = panel_stage1.groupby("country")[TARGET_COLUMN].transform("mean")
+    region_means = panel_stage1.groupby("geo")[TARGET_COLUMN].transform("mean")
+    flagged = panel_stage1["target_low_reliability"] == 1
+    # NEET is excluded from the predictors because it overlaps with the target: show the overlap once.
+    neet_overlap = region_year[["neet_rate_15_29", TARGET_COLUMN]].dropna()
+    regional_ai = panel_stage2[panel_stage2[AI_GRANULARITY_COLUMN] == "NUTS2"]
+    return {
+        "persistence_correlation": float(with_lag[[TARGET_COLUMN, LAGGED_TARGET_COLUMN]].corr().iloc[0, 1]),
+        "region_years_with_lagged_target": len(with_lag),
+        "mean_yearly_change": float(year_on_year_change.mean()), "sd_yearly_change": float(year_on_year_change.std()),
+        "no_change_rmse": float(np.sqrt((year_on_year_change ** 2).mean())),
+        "variance_share_between_countries_pct": float(100 * country_means.var(ddof=0) / target.var(ddof=0)),
+        "variance_share_between_regions_pct": float(100 * region_means.var(ddof=0) / target.var(ddof=0)),
+        "very_high_rate_pct": VERY_HIGH_RATE_PCT,
+        "share_above_very_high_rate_pct": float(100 * (target > VERY_HIGH_RATE_PCT).mean()),
+        "low_reliability_share_pct": float(100 * flagged.mean()),
+        "mean_target_flagged": float(target[flagged].mean()), "mean_target_unflagged": float(target[~flagged].mean()),
+        "neet_correlation_with_target": float(neet_overlap.corr().iloc[0, 1]), "neet_region_years": len(neet_overlap),
+        "regional_ai_region_years": len(regional_ai), "regional_ai_countries": int(regional_ai["country"].nunique()),
+        "regional_ai_share_pct": float(100 * len(regional_ai) / len(panel_stage2)),
+    }
+
+
 def main() -> None:
-    panel_stage1 = pd.read_csv(PROCESSED_DATA_DIR / "panel_stage1.csv")
-    panel_stage2 = pd.read_csv(PROCESSED_DATA_DIR / "panel_stage2.csv")
-    region_year = pd.read_csv(PROCESSED_DATA_DIR / "region_year_indicators.csv")
-    data_dictionary = pd.read_csv(PROCESSED_DATA_DIR / "data_dictionary.csv")
-    lookup = pd.read_csv(PROCESSED_DATA_DIR / "nuts_lookup.csv")
+    """Tables 11 to 16, figures 1 to 5 with their captions, and the key facts about the predictive problem."""
+    panel_stage1 = pd.read_csv(require_file(PROCESSED_DATA_DIR / "panel_stage1.csv", "02_build_panel.py"))
+    panel_stage2 = pd.read_csv(require_file(PROCESSED_DATA_DIR / "panel_stage2.csv", "02_build_panel.py"))
+    region_year = pd.read_csv(require_file(PROCESSED_DATA_DIR / "region_year_indicators.csv", "02_build_panel.py"))
+    data_dictionary = pd.read_csv(require_file(PROCESSED_DATA_DIR / "data_dictionary.csv", "02_build_panel.py"))
+    lookup = pd.read_csv(require_file(PROCESSED_DATA_DIR / "nuts_lookup.csv", "02_build_panel.py"))
+    # Data check straight after import: one row per region and year in every table.
+    duplicate_keys = {name: int(table.duplicated(["geo", "year"]).sum()) for name, table in
+                      (("panel_stage1", panel_stage1), ("panel_stage2", panel_stage2), ("region_year_indicators", region_year))}
+    print("Duplicate region-year keys: " + ", ".join(f"{name} {count}" for name, count in duplicate_keys.items()))
     print(f"Stage 1 panel: {panel_stage1.shape[0]} region-years, {panel_stage1['geo'].nunique()} regions, "
           f"target years {panel_stage1['year'].min()}-{panel_stage1['year'].max()}")
     print(f"Stage 2 panel: {panel_stage2.shape[0]} region-years, {panel_stage2['geo'].nunique()} regions, "
@@ -587,28 +653,23 @@ def main() -> None:
 
     # ---- Facts about the predictive problem (quoted in the report) --------------
     print_section("KEY FACTS ABOUT THE PREDICTIVE PROBLEM")
-    with_lag = panel_stage1.dropna(subset=[LAGGED_TARGET_COLUMN])
-    year_on_year_change = with_lag[TARGET_COLUMN] - with_lag[LAGGED_TARGET_COLUMN]
-    target = panel_stage1[TARGET_COLUMN]
-    between_country_share = panel_stage1.groupby("country")[TARGET_COLUMN].transform("mean").var(ddof=0) / target.var(ddof=0)
-    region_means = panel_stage1.groupby("geo")[TARGET_COLUMN].transform("mean")
-    between_region_share = region_means.var(ddof=0) / target.var(ddof=0)
-    print(f"  Persistence: corr(target t, target t-1) = {with_lag[[TARGET_COLUMN, LAGGED_TARGET_COLUMN]].corr().iloc[0, 1]:.3f} "
-          f"on {len(with_lag)} region-years; year-on-year change has mean {year_on_year_change.mean():+.2f} points, "
-          f"sd {year_on_year_change.std():.2f}, RMSE of 'no change' = {np.sqrt((year_on_year_change ** 2).mean()):.2f} points")
-    print(f"  Variance of the target explained by country means: {100 * between_country_share:.1f}%; "
-          f"by region means: {100 * between_region_share:.1f}% (the rest is change within regions over time)")
-    print(f"  Low-reliability (u) target values: {100 * panel_stage1['target_low_reliability'].mean():.1f}% of stage 1 "
-          f"region-years; mean target of flagged rows {panel_stage1.loc[panel_stage1['target_low_reliability'] == 1, TARGET_COLUMN].mean():.1f}% "
-          f"vs {panel_stage1.loc[panel_stage1['target_low_reliability'] == 0, TARGET_COLUMN].mean():.1f}% for unflagged rows")
-    # NEET is excluded from the predictors because it overlaps with the target: show the overlap once.
-    neet_overlap = region_year[["neet_rate_15_29", TARGET_COLUMN]].dropna()
-    print(f"  NEET rate 15-29 vs target, same year: r = {neet_overlap.corr().iloc[0, 1]:.3f} on {len(neet_overlap)} "
-          f"region-years (descriptive only; NEET is never a predictor)")
-    regional_ai = panel_stage2[panel_stage2[AI_GRANULARITY_COLUMN] == "NUTS2"]
-    print(f"  AI adoption at genuinely regional level: {len(regional_ai)} of {len(panel_stage2)} stage 2 region-years "
-          f"({100 * len(regional_ai) / len(panel_stage2):.1f}%), in {regional_ai['country'].nunique()} countries")
-    print("\nCaptions written to outputs/figures/captions.md")
+    facts = key_facts(panel_stage1, panel_stage2, region_year)
+    print(f"  Persistence: corr(target t, target t-1) = {facts['persistence_correlation']:.3f} on "
+          f"{facts['region_years_with_lagged_target']} region-years; year-on-year change has mean "
+          f"{facts['mean_yearly_change']:+.2f} points, sd {facts['sd_yearly_change']:.2f}, RMSE of 'no change' = "
+          f"{facts['no_change_rmse']:.2f} points")
+    print(f"  Variance of the target explained by country means: {facts['variance_share_between_countries_pct']:.1f}%; "
+          f"by region means: {facts['variance_share_between_regions_pct']:.1f}% (the rest is change within regions over time)")
+    print(f"  Low-reliability (u) target values: {facts['low_reliability_share_pct']:.1f}% of stage 1 region-years; "
+          f"mean target of flagged rows {facts['mean_target_flagged']:.1f}% vs {facts['mean_target_unflagged']:.1f}% "
+          "for unflagged rows")
+    print(f"  NEET rate 15-29 vs target, same year: r = {facts['neet_correlation_with_target']:.3f} on "
+          f"{facts['neet_region_years']} region-years (descriptive only; NEET is never a predictor)")
+    print(f"  AI adoption at genuinely regional level: {facts['regional_ai_region_years']} of {len(panel_stage2)} stage 2 "
+          f"region-years ({facts['regional_ai_share_pct']:.1f}%), in {facts['regional_ai_countries']} countries")
+    summary = {"duplicate_region_year_keys": duplicate_keys, **facts}
+    (TABLES_DIR / "descriptives_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    print("\n  saved outputs/tables/descriptives_summary.json; captions written to outputs/figures/captions.md")
 
 
 if __name__ == "__main__":
