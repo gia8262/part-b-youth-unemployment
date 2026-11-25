@@ -12,12 +12,14 @@ import; the module only defines constants and small functions:
   - NUTS harmonisation: the mapping of old region codes to the NUTS 2024 codes;
   - the column names of the modelling panels (target, feature groups) and readable
     labels for tables and figures;
-  - output: save every table as CSV and Markdown, one figure style for all figures,
-    captions.md, and the NUTS 2 map used by the descriptive and the map scripts.
+  - output: save every table as CSV and Markdown, read tables and summaries back,
+    one figure style for all figures, captions.md, and the NUTS 2 map used by the
+    descriptive and the map scripts.
 """
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pandas as pd
@@ -231,6 +233,28 @@ def save_table(table: pd.DataFrame, file_stem: str, index: bool = False, float_f
     markdown_text = table.to_markdown(index=index, floatfmt=float_format.replace("%", ""))
     (TABLES_DIR / f"{file_stem}.md").write_text(markdown_text + "\n", encoding="utf-8")
     print(f"  saved outputs/tables/{file_stem}.csv and .md  ({len(table)} rows)")
+
+
+def require_output(file_path: Path) -> Path:
+    """Return the path of an output of scripts 01-06, or stop with a message that says what to run."""
+    if not file_path.exists():
+        raise FileNotFoundError(f"{file_path} not found. Run scripts 01 to 06 in order first (see README.md).")
+    return file_path
+
+
+def read_table(file_stem: str) -> pd.DataFrame:
+    """One of the CSV tables in outputs/tables/."""
+    return pd.read_csv(require_output(TABLES_DIR / f"{file_stem}.csv"))
+
+
+def read_summary(file_stem: str) -> dict:
+    """One of the JSON summaries in outputs/tables/ (panel, descriptives, stage1, stage2)."""
+    return json.loads(require_output(TABLES_DIR / f"{file_stem}.json").read_text(encoding="utf-8"))
+
+
+def as_markdown(table: pd.DataFrame, digits: int = 2) -> str:
+    """A table as Markdown text, numbers with 'digits' decimals."""
+    return table.to_markdown(index=False, floatfmt=f".{digits}f")
 
 
 # --------------------------------------------------------------------------- #

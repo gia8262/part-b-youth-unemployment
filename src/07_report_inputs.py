@@ -25,7 +25,6 @@ Run from the repository root:  python src/07_report_inputs.py
 
 from __future__ import annotations
 
-import json
 import re
 from datetime import datetime
 
@@ -60,10 +59,14 @@ from utils import (
     STAGE2_TRAIN_YEAR,
     TABLES_DIR,
     TARGET_COLUMN,
+    as_markdown,
     feature_label,
     format_parameters,
     in_sentence,
     join_names,
+    read_summary,
+    read_table,
+    require_output,
 )
 
 REPORT_INPUTS_PATH = REPO_ROOT / "outputs" / "report_inputs.md"
@@ -182,28 +185,6 @@ EXISTING_ANALYSES = [
 # --------------------------------------------------------------------------- #
 # Small helpers
 # --------------------------------------------------------------------------- #
-def require_output(file_path):
-    """Return the path of an output of scripts 01-06, or stop with a message that says what to run."""
-    if not file_path.exists():
-        raise FileNotFoundError(f"{file_path} not found. Run scripts 01 to 06 in order first (see README.md).")
-    return file_path
-
-
-def read_table(stem: str) -> pd.DataFrame:
-    """One of the CSV tables in outputs/tables/."""
-    return pd.read_csv(require_output(TABLES_DIR / f"{stem}.csv"))
-
-
-def read_summary(stem: str) -> dict:
-    """One of the JSON summaries in outputs/tables/."""
-    return json.loads(require_output(TABLES_DIR / f"{stem}.json").read_text(encoding="utf-8"))
-
-
-def as_markdown(table: pd.DataFrame, digits: int = 2) -> str:
-    """A table as Markdown, numbers with 'digits' decimals."""
-    return table.to_markdown(index=False, floatfmt=f".{digits}f")
-
-
 def format_p_value(p_value: float) -> str:
     """'< 0.001' for very small p-values, otherwise '= 0.012'."""
     return "< 0.001" if p_value < 0.001 else f"= {p_value:.3f}"
@@ -239,9 +220,9 @@ def write_header(add, data: dict) -> None:
         "re-run the script instead.")
     add("")
     add("**Dataset access link (goes at the top of the report).** The brief asks for access to the exact data used. "
-        "The exact files are `data/raw/` (the Eurostat tables as downloaded) and `data/processed/` (the panels) of "
-        "the code folder; the link at the top of the report must point to a place where the graders can open them "
-        "(to decide in the team: the submitted code folder or a shared copy). "
+        "That is the folder `data/` of this repository: `data/raw/` (the Eurostat tables as downloaded) and "
+        "`data/processed/` (the panels built from them); `data/README.md` describes every file. The link at the top "
+        "of the report is the link to the shared copy of the repository or of that folder. "
         f"Source of every table: Eurostat open database, {EUROSTAT_DATABASE_LINK} ({len(downloads)} tables pulled, "
         f"{model_tables_used(data['dictionary'])} of them used in the models; each with its own link, code and "
         f"filters in section 8, table 1). Data were pulled through the Eurostat API on {join_names(pull_dates)}. "
