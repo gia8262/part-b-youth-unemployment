@@ -125,10 +125,10 @@
     "stage 1": {
       "feature_cells": 45087,
       "imputed_cells": 1288,
-      "imputed_cells_pct": 2.856699270299643,
+      "imputed_cells_pct": 2.8566992703,
       "withheld_cells": 598,
-      "withheld_pct_of_imputed": 46.42857142857143,
-      "rows_with_an_imputed_feature_pct": 31.718677224033538,
+      "withheld_pct_of_imputed": 46.4285714286,
+      "rows_with_an_imputed_feature_pct": 31.718677224,
       "by_feature": {
         "hh_internet_access_lag1": {
           "imputed_cells": 46,
@@ -191,10 +191,10 @@
     "stage 2": {
       "feature_cells": 9591,
       "imputed_cells": 253,
-      "imputed_cells_pct": 2.6378896882494005,
+      "imputed_cells_pct": 2.6378896882,
       "withheld_cells": 120,
-      "withheld_pct_of_imputed": 47.430830039525695,
-      "rows_with_an_imputed_feature_pct": 36.45083932853717,
+      "withheld_pct_of_imputed": 47.4308300395,
+      "rows_with_an_imputed_feature_pct": 36.4508393285,
       "by_feature": {
         "hh_internet_access_lag1": {
           "imputed_cells": 3,
@@ -255,8 +255,8 @@
       "country_name": "France",
       "regions": 26,
       "year": 2025,
-      "mean_change_points": 26.371923076923075,
-      "mean_change_in_sd": 2.1822992134460053,
+      "mean_change_points": 26.3719230769,
+      "mean_change_in_sd": 2.1822992134,
       "notable": true
     },
     {
@@ -266,8 +266,8 @@
       "country_name": "Denmark",
       "regions": 5,
       "year": 2025,
-      "mean_change_points": -0.060000000000000143,
-      "mean_change_in_sd": -0.0117300840915023,
+      "mean_change_points": -0.06,
+      "mean_change_in_sd": -0.0117300841,
       "notable": false
     },
     {
@@ -277,8 +277,8 @@
       "country_name": "Denmark",
       "regions": 5,
       "year": 2025,
-      "mean_change_points": -0.15999999999999942,
-      "mean_change_in_sd": -0.02142344158024879,
+      "mean_change_points": -0.16,
+      "mean_change_in_sd": -0.0214234416,
       "notable": false
     }
   ]

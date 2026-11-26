@@ -63,7 +63,6 @@ Run from the repository root:  python src/02_build_panel.py
 
 from __future__ import annotations
 
-import json
 from datetime import datetime
 
 import geopandas as gpd
@@ -107,6 +106,7 @@ from utils import (
     read_raw_dataset_long,
     require_file,
     save_table,
+    write_summary,
 )
 
 GISCO_NUTS2_URL = (
@@ -1269,7 +1269,8 @@ PROCESSED_FILES = {
                                        f"Predictor values of {FORECAST_TARGET_YEAR - 1} for every region, used to "
                                        f"predict {FORECAST_TARGET_YEAR} (no target yet)"),
     "region_year_indicators.csv": ("region and year",
-                                   "Every indicator in its own year, as published (before lagging and imputation). "
+                                   "Every indicator in its own year, before lagging and before gaps are filled in (figures of larger "
+                                   "areas and of former regions are already given to each region). "
                                    "For descriptive figures only; it also holds the NEET rate, which is never a predictor"),
     "data_dictionary.csv": ("panel column", "Type, role, source table, definition, unit, years, territorial level and "
                                             "missing shares of every column of the two panels"),
@@ -1479,7 +1480,7 @@ def main() -> None:
         print(f"  break in series, {row['year']}: {row['label']}, {row['country_name']} ({row['regions']} regions), mean change "
               f"{row['mean_change_points']:+.1f} points = {row['mean_change_in_sd']:+.1f} standard deviations"
               + (" <- notable" if row["notable"] else ""))
-    (TABLES_DIR / "panel_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    write_summary("panel_summary", summary)
     print("  saved outputs/tables/panel_summary.json")
     write_data_readme(summary)
 

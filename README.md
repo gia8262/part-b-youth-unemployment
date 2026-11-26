@@ -36,8 +36,8 @@ two baselines (last year's value; country mean) in two specifications: *structur
 *autoregressive* (structural plus last year's youth unemployment rate). RMSE is the primary metric.
 
 Start with **[outputs/report_outline.md](outputs/report_outline.md)** when writing the report or the deck:
-a short guide to how the analysis was made, the data in numbers, the results, and every figure with what
-it shows and how to use it.
+a guide in plain words to how the analysis was done, what the dataset looks like, what every result and
+every figure means and where its numbers come from, and what to write in each part of the report.
 Every number, table and figure with its caption is collected in
 **[outputs/report_inputs.md](outputs/report_inputs.md)**. The dataset is described in
 [data/README.md](data/README.md).
@@ -58,7 +58,7 @@ python src/04_models_stage1.py       # Stage 1 models, error analysis, robustnes
 python src/05_models_stage2.py       # Stage 2 models and the 2026 prediction         (about 6 min)
 python src/06_figures_maps.py        # maps of the test errors and the 2026 prediction (about 10 s)
 python src/07_report_inputs.py       # assemble outputs/report_inputs.md              (a few seconds)
-python src/08_report_outline.py      # write the short guide outputs/report_outline.md (a few seconds)
+python src/08_report_outline.py      # write the guide outputs/report_outline.md (a few seconds)
 ```
 
 Run the scripts in this order from the repository root. Each one reads only files written by the
@@ -93,14 +93,14 @@ src/
   05_models_stage2.py       with vs without AI and job-ad features, the two alone, 2026 forward prediction
   06_figures_maps.py        maps of test errors and of the 2026 prediction
   07_report_inputs.py       collects all numbers, tables and captions into outputs/report_inputs.md
-  08_report_outline.py      short guide for the report and the deck: outputs/report_outline.md
+  08_report_outline.py      guide for writing the report and the deck: outputs/report_outline.md
   modelling.py              shared model code (pipelines, tuning, cross-validation, metrics)
   utils.py                  shared helpers (Eurostat format, NUTS codes, flags, labels, figure style)
 outputs/figures/          fig_<nn>_<slug>.png at 300 dpi and captions.md (one paragraph per figure)
 outputs/tables/           tab_<nn>_<slug>.csv and .md, plus four JSON summaries with the checks and headline
                           numbers of each step (panel, descriptives, stage1, stage2)
 outputs/report_inputs.md  everything the report and the deck need, generated from the files above
-outputs/report_outline.md what to write where, in plain words, generated from the same files
+outputs/report_outline.md the analysis explained in plain words and what to write where, from the same files
 notebooks/                optional exploration only; nothing the report depends on lives here
 ```
 

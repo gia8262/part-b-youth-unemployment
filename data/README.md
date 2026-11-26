@@ -43,7 +43,7 @@ Also in `raw/`: `pull_log.csv` (one line per download: table code, date, rows, f
 | `panel_stage1.csv` | 2,147 | 55 | region and target year | Stage 1 modelling table, target years 2016-2025: the target and every predictor observed one year earlier |
 | `panel_stage2.csv` | 417 | 59 | region and target year | Stage 2 modelling table, target years 2024-2025: the Stage 1 columns plus enterprise AI adoption and the ICT-specialist share of online job ads |
 | `panel_stage2_forecast_2026.csv` | 244 | 53 | region | Predictor values of 2025 for every region, used to predict 2026 (no target yet) |
-| `region_year_indicators.csv` | 2,928 | 36 | region and year | Every indicator in its own year, as published (before lagging and imputation). For descriptive figures only; it also holds the NEET rate, which is never a predictor |
+| `region_year_indicators.csv` | 2,928 | 36 | region and year | Every indicator in its own year, before lagging and before gaps are filled in (figures of larger areas and of former regions are already given to each region). For descriptive figures only; it also holds the NEET rate, which is never a predictor |
 | `data_dictionary.csv` | 59 | 14 | panel column | Type, role, source table, definition, unit, years, territorial level and missing shares of every column of the two panels |
 | `imputation_log.csv` | 2,825 | 6 | imputed or derived cell | Region, year, indicator and method of every value that is not a published regional figure |
 | `nuts_lookup.csv` | 244 | 8 | region | The 244 EU27 NUTS 2 regions (NUTS 2024): code, name, country, NUTS 1 unit, and whether the code changed between NUTS versions |

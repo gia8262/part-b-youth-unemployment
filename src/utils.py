@@ -47,6 +47,33 @@ RESEARCH_QUESTION = ("How do the levels of digital and AI adoption, together wit
 PREDICTIVE_QUESTION = ("Can a region's youth unemployment rate in year t be predicted from its digital adoption, "
                        "economic and education indicators observed in year t-1, and does adding enterprise AI "
                        "adoption and digital labour demand improve that prediction?")
+# Existing analyses that were consulted (the course brief asks for them to be disclosed), with
+# authors, year and link as given by the sources themselves (looked up on 26 November 2026).
+EXISTING_ANALYSES = [
+    "Paglialunga, E., Resce, G. and Zanoni, A. (2025), \"Predicting Regional Unemployment in the EU\", Economics & "
+    "Statistics Discussion Paper 25/101, University of Molise, https://ideas.repec.org/p/mol/ecsdps/esdp25101.html "
+    "(machine learning on 198 NUTS 2 regions, 2000-2019: tree-based models outperform regression).",
+    "Celbiş, M. G. (2023), \"Unemployment in Rural Europe: A Machine Learning Perspective\", Applied Spatial Analysis "
+    "and Policy 16, 1071-1095, https://doi.org/10.1007/s12061-022-09464-0 (individual-level data, tree ensembles, "
+    "SHAP).",
+    "Buarque, Casas, Fernández-Macías, González-Vázquez, Hynes, Kogler and Salotti (2026), \"The geography of "
+    "artificial intelligence in European regions: innovation, exposure and use\", Regional Studies 60(1), "
+    "https://publications.jrc.ec.europa.eu/repository/handle/JRC143682 (maps AI adoption across NUTS 2 regions, "
+    "uses the same Eurostat table on enterprises using AI).",
+    "OECD (2025), \"Emerging divides in the transition to artificial intelligence\", "
+    "https://www.oecd.org/en/publications/emerging-divides-in-the-transition-to-artificial-intelligence_7376c776-en.html "
+    "(regional AI adoption against regional innovation).",
+    "Grigorescu, Alistar and Lincaru (2025), \"Digital Skills, Ethics, and Integrity: The Impact of Risky Internet "
+    "Use, a Multivariate and Spatial Approach to Understanding NEET Vulnerability\", Systems 13(8), 649, "
+    "https://doi.org/10.3390/systems13080649 (NEET and digital indicators, country level).",
+    "Whelan, A., Staffa, E. and Banahan, C. (2023), \"Determinants of Regional Youth Employment\", Cowork4YOUTH "
+    "project report, https://www.cedefop.europa.eu/files/determinants_of_regional_youth_employment.pdf "
+    "(regional panel models for Greece, Ireland, Italy and Spain).",
+    "Eurostat, Statistics Explained, \"Unemployment statistics at regional level\", "
+    "https://ec.europa.eu/eurostat/statistics-explained/index.php/Unemployment_statistics_at_regional_level",
+    "Eurostat, Statistics Explained, \"Digital society statistics at regional level\", "
+    "https://ec.europa.eu/eurostat/statistics-explained/index.php/Digital_society_statistics_at_regional_level",
+]
 
 # Eurostat uses EL (not GR) for Greece.
 EU27_COUNTRY_CODES = [
@@ -75,6 +102,7 @@ VERY_HIGH_RATE_PCT = 25.0   # a youth unemployment rate above this is described 
 
 # Missing-value rules of the data preparation (02_build_panel.py).
 MISSING_SHARE_LIMIT_PCT = 30.0     # a feature missing for more than this share of region-years is flagged
+SUMMARY_DECIMALS = 10              # decimals kept in the JSON summaries (see write_summary)
 MAX_CARRY_FORWARD_YEARS = 2        # a published value fills later gaps for at most this many years
 MIN_REGIONS_FOR_MEDIAN = 3         # a country-year median needs at least this many observed regions
 
@@ -261,14 +289,42 @@ def read_summary(file_stem: str) -> dict:
     return json.loads(require_output(TABLES_DIR / f"{file_stem}.json").read_text(encoding="utf-8"))
 
 
-def model_tables_used(data_dictionary: pd.DataFrame) -> int:
-    """Number of Eurostat tables behind the target and the predictors, read from the data dictionary."""
+def rounded_floats(value, decimals: int = SUMMARY_DECIMALS):
+    """A copy of a nested dictionary or list in which every decimal number is rounded."""
+    if isinstance(value, float):
+        return round(float(value), decimals)
+    if isinstance(value, dict):
+        return {key: rounded_floats(item, decimals) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [rounded_floats(item, decimals) for item in value]
+    return value
+
+
+def write_summary(file_stem: str, summary: dict) -> Path:
+    """Save a JSON summary in outputs/tables/ and return its path.
+
+    Decimal numbers are rounded to SUMMARY_DECIMALS places. A forest adds up its trees in
+    parallel, so the last digits of an error (the 15th or 16th) differ from run to run;
+    without the rounding the file would change on every run although no result has changed.
+    """
+    summary_path = TABLES_DIR / f"{file_stem}.json"
+    summary_path.write_text(json.dumps(rounded_floats(summary), indent=2), encoding="utf-8")
+    return summary_path
+
+
+def model_table_codes(data_dictionary: pd.DataFrame) -> set:
+    """Codes of the Eurostat tables behind the target and the predictors, read from the data dictionary."""
     in_models = data_dictionary[data_dictionary["role"].str.startswith(("target", "predictor"))]
     codes = set()
     for source in in_models["source_code"].dropna():
         codes.update(code for code in str(source).replace("(", " ").replace(")", " ").replace(",", " ")
                      .replace("/", " ").replace(":", " ").split() if "_" in code)
-    return len(codes)
+    return codes
+
+
+def model_tables_used(data_dictionary: pd.DataFrame) -> int:
+    """Number of Eurostat tables behind the target and the predictors."""
+    return len(model_table_codes(data_dictionary))
 
 
 def as_markdown(table: pd.DataFrame, digits: int = 2) -> str:

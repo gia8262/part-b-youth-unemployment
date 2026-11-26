@@ -5,16 +5,16 @@
   "test_rows": 404,
   "tie_tolerance_points": 0.05,
   "forest_trees": 2000,
-  "persistence_test_rmse": 2.9556038400648252,
-  "country_mean_test_rmse": 6.745928679215331,
+  "persistence_test_rmse": 2.9556038401,
+  "country_mean_test_rmse": 6.7459286792,
   "preferred_overall": {
     "specification": "autoregressive",
     "model": "random_forest",
     "model_label": "Random forest",
     "test": {
-      "rmse": 2.581276806343339,
-      "mae": 1.7558608796888644,
-      "r2": 0.8620692925372441
+      "rmse": 2.5812768063,
+      "mae": 1.7558608797,
+      "r2": 0.8620692925
     },
     "parameters": {
       "max_features": 0.2,
@@ -24,21 +24,21 @@
     "reliability_split": {
       "all_test_rows": {
         "n_test": 404,
-        "rmse_minus_persistence": -0.3743270337214861,
-        "ci95_low": -0.6254124666158204,
-        "ci95_high": -0.08925071473207084
+        "rmse_minus_persistence": -0.3743270337,
+        "ci95_low": -0.6254124666,
+        "ci95_high": -0.0892507147
       },
       "without_low_reliability_flag": {
         "n_test": 316,
-        "rmse_minus_persistence": -0.1649502472267419,
-        "ci95_low": -0.40405511486425383,
-        "ci95_high": 0.09283600935931671
+        "rmse_minus_persistence": -0.1649502472,
+        "ci95_low": -0.4040551149,
+        "ci95_high": 0.0928360094
       },
       "with_low_reliability_flag": {
         "n_test": 88,
-        "rmse_minus_persistence": -0.9597623435110392,
-        "ci95_low": -1.61884955584341,
-        "ci95_high": -0.30312549620199114
+        "rmse_minus_persistence": -0.9597623435,
+        "ci95_low": -1.6188495558,
+        "ci95_high": -0.3031254962
       }
     }
   },
@@ -50,22 +50,22 @@
         "random_forest"
       ],
       "test": {
-        "rmse": 2.6036319784489015,
-        "mae": 1.8213454207920814,
-        "r2": 0.859669846740556
+        "rmse": 2.6036319784,
+        "mae": 1.8213454208,
+        "r2": 0.8596698467
       },
       "group_kfold": {
-        "rmse": 3.0781653449481827,
-        "mae": 2.091679933333329,
-        "r2": 0.915971515758589,
-        "rmse_fold_sd": 0.4835677653474099
+        "rmse": 3.0781653449,
+        "mae": 2.0916799333,
+        "r2": 0.9159715158,
+        "rmse_fold_sd": 0.4835677653
       },
-      "validation_rmse": 2.2223741319671855,
+      "validation_rmse": 2.222374132,
       "parameters": {
         "max_features": 0.3,
         "min_samples_leaf": 1
       },
-      "test_rmse_vs_persistence_pct": -11.908627835867335
+      "test_rmse_vs_persistence_pct": -11.9086278359
     },
     "autoregressive": {
       "model": "random_forest",
@@ -74,22 +74,22 @@
         "random_forest"
       ],
       "test": {
-        "rmse": 2.581276806343339,
-        "mae": 1.7558608796888644,
-        "r2": 0.8620692925372441
+        "rmse": 2.5812768063,
+        "mae": 1.7558608797,
+        "r2": 0.8620692925
       },
       "group_kfold": {
-        "rmse": 2.7680634019371886,
-        "mae": 1.8638249836780687,
-        "r2": 0.9320491791624017,
-        "rmse_fold_sd": 0.5003879143254557
+        "rmse": 2.7680634019,
+        "mae": 1.8638249837,
+        "r2": 0.9320491792,
+        "rmse_fold_sd": 0.5003879143
       },
-      "validation_rmse": 2.2000944235031303,
+      "validation_rmse": 2.2000944235,
       "parameters": {
         "max_features": 0.2,
         "min_samples_leaf": 5
       },
-      "test_rmse_vs_persistence_pct": -12.66499348279626
+      "test_rmse_vs_persistence_pct": -12.6649934828
     }
   },
   "tuned_parameters": {
@@ -141,7 +141,7 @@
       "main": {
         "tuned_by": "5-fold cross-validation by region, 2016-2022",
         "alpha": 0.00304,
-        "test_rmse": 3.0531535634756795,
+        "test_rmse": 3.0531535635,
         "numeric_features": 23,
         "numeric_survivors": 23,
         "digital_features": 6,
@@ -150,7 +150,7 @@
       "alternative": {
         "tuned_by": "2023 validation year",
         "alpha": 1.0405,
-        "test_rmse": 3.010492558536262,
+        "test_rmse": 3.0104925585,
         "numeric_features": 23,
         "numeric_survivors": 2,
         "digital_features": 6,
@@ -161,7 +161,7 @@
       "main": {
         "tuned_by": "5-fold cross-validation by region, 2016-2022",
         "alpha": 0.0053,
-        "test_rmse": 2.78545117096322,
+        "test_rmse": 2.785451171,
         "numeric_features": 24,
         "numeric_survivors": 21,
         "digital_features": 6,
@@ -170,7 +170,7 @@
       "alternative": {
         "tuned_by": "2023 validation year",
         "alpha": 0.78805,
-        "test_rmse": 2.7288547588767402,
+        "test_rmse": 2.7288547589,
         "numeric_features": 24,
         "numeric_survivors": 3,
         "digital_features": 6,
@@ -186,81 +186,81 @@
     "supporting evidence, lowest 2023 validation RMSE of all models: Random forest, autoregressive (2.200)"
   ],
   "preferred_overall_selection_sentence": "The best models of the two specifications are tied on test RMSE (2.60 structural, 2.58 autoregressive, within the tolerance of 0.05 points). The preferred model is random forest in the autoregressive specification because it predicts regions it has not seen better (GroupKFold RMSE 2.77 against 3.08). Its gain over persistence is statistically significant (95% bootstrap interval of the RMSE difference -0.63 to -0.09); for the structural version the interval includes zero (-0.68 to +0.02). The same model also has the lowest error on the 2023 validation year (2.20 points), so the choice does not depend on the test years.",
-  "mean_yearly_change_fit_years": -0.8747938751472321,
-  "mean_yearly_change_test_years": -0.02277227722772279,
+  "mean_yearly_change_fit_years": -0.8747938751,
+  "mean_yearly_change_test_years": -0.0227722772,
   "error_direction": {
     "Random forest (structural)": {
       "is_preferred_overall": "no",
       "high_need_threshold_pct": 17.025,
       "n": 404,
-      "mean_error_bias": 0.872828836633669,
+      "mean_error_bias": 0.8728288366,
       "under_predicted_n": 269,
-      "under_predicted_pct": 66.58415841584159,
-      "mean_under_prediction": 2.0231345724907124,
+      "under_predicted_pct": 66.5841584158,
+      "mean_under_prediction": 2.0231345725,
       "under_by_more_than_3_points": 61,
-      "largest_under_prediction": 10.9495999999999,
+      "largest_under_prediction": 10.9496,
       "over_predicted_n": 135,
-      "over_predicted_pct": 33.415841584158414,
-      "mean_over_prediction": 1.4192618518518467,
+      "over_predicted_pct": 33.4158415842,
+      "mean_over_prediction": 1.4192618519,
       "over_by_more_than_3_points": 14,
-      "largest_over_prediction": 14.984399999999868,
-      "rmse_high_need_regions": 3.513450015463925,
-      "rmse_other_regions": 2.218953725343208,
+      "largest_over_prediction": 14.9844,
+      "rmse_high_need_regions": 3.5134500155,
+      "rmse_other_regions": 2.2189537253,
       "high_need_region_years": 101,
       "high_need_correctly_flagged": 70,
       "high_need_missed": 31,
       "false_alarms": 13,
-      "recall_pct": 69.3069306930693,
-      "precision_pct": 84.33734939759036,
+      "recall_pct": 69.3069306931,
+      "precision_pct": 84.3373493976,
       "high_need_among_top_predictions": 80
     },
     "Random forest (autoregressive)": {
       "is_preferred_overall": "yes",
       "high_need_threshold_pct": 17.025,
       "n": 404,
-      "mean_error_bias": 0.7173004337956355,
+      "mean_error_bias": 0.7173004338,
       "under_predicted_n": 272,
-      "under_predicted_pct": 67.32673267326733,
-      "mean_under_prediction": 1.8366859754554006,
+      "under_predicted_pct": 67.3267326733,
+      "mean_under_prediction": 1.8366859755,
       "under_by_more_than_3_points": 56,
-      "largest_under_prediction": 9.742030758391511,
+      "largest_under_prediction": 9.742030758,
       "over_predicted_n": 132,
-      "over_predicted_pct": 32.67326732673267,
-      "mean_over_prediction": 1.5893121975032742,
+      "over_predicted_pct": 32.6732673267,
+      "mean_over_prediction": 1.5893121975,
       "over_by_more_than_3_points": 14,
-      "largest_over_prediction": 15.461689232341184,
-      "rmse_high_need_regions": 3.3937661494111735,
-      "rmse_other_regions": 2.2460566278832723,
+      "largest_over_prediction": 15.461689232,
+      "rmse_high_need_regions": 3.3937661494,
+      "rmse_other_regions": 2.2460566279,
       "high_need_region_years": 101,
       "high_need_correctly_flagged": 68,
       "high_need_missed": 33,
       "false_alarms": 14,
-      "recall_pct": 67.32673267326733,
-      "precision_pct": 82.92682926829268,
+      "recall_pct": 67.3267326733,
+      "precision_pct": 82.9268292683,
       "high_need_among_top_predictions": 81
     },
     "Baseline B1: persistence": {
       "is_preferred_overall": "no",
       "high_need_threshold_pct": 17.025,
       "n": 404,
-      "mean_error_bias": -0.02277227722772279,
+      "mean_error_bias": -0.0227722772,
       "under_predicted_n": 211,
-      "under_predicted_pct": 52.227722772277225,
-      "mean_under_prediction": 1.7924170616113746,
-      "under_by_more_than_3_points": 33,
-      "largest_under_prediction": 12.400000000000002,
+      "under_predicted_pct": 52.2277227723,
+      "mean_under_prediction": 1.7924170616,
+      "under_by_more_than_3_points": 32,
+      "largest_under_prediction": 12.4,
       "over_predicted_n": 183,
-      "over_predicted_pct": 45.2970297029703,
-      "mean_over_prediction": 2.1169398907103827,
+      "over_predicted_pct": 45.297029703,
+      "mean_over_prediction": 2.1169398907,
       "over_by_more_than_3_points": 36,
       "largest_over_prediction": 20.6,
-      "rmse_high_need_regions": 3.661114908909255,
-      "rmse_other_regions": 2.6794659829517116,
+      "rmse_high_need_regions": 3.6611149089,
+      "rmse_other_regions": 2.679465983,
       "high_need_region_years": 101,
       "high_need_correctly_flagged": 79,
       "high_need_missed": 22,
       "false_alarms": 21,
-      "recall_pct": 78.21782178217822,
+      "recall_pct": 78.2178217822,
       "precision_pct": 79.0,
       "high_need_among_top_predictions": 79
     }

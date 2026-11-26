@@ -3,28 +3,28 @@
   "train_rows": 199,
   "test_rows": 205,
   "ai_granularity_share_pct": {
-    "national": 65.84158415841584,
-    "NUTS2": 29.207920792079207,
-    "NUTS1": 4.9504950495049505
+    "national": 65.8415841584,
+    "NUTS2": 29.2079207921,
+    "NUTS1": 4.9504950495
   },
-  "persistence_test_rmse": 3.0086379707476256,
-  "country_mean_test_rmse": 4.8652725606760185,
-  "persistence_group_kfold_rmse": 2.9556038400648252,
+  "persistence_test_rmse": 3.0086379707,
+  "country_mean_test_rmse": 4.8652725607,
+  "persistence_group_kfold_rmse": 2.9556038401,
   "preferred": {
     "specification": "autoregressive",
     "feature_set": "without_ai_oja",
     "model": "random_forest",
     "description": "Random forest, autoregressive, without AI and job-ad features",
     "test": {
-      "rmse": 2.585463402019623,
-      "mae": 1.759611463414639,
-      "r2": 0.8561170222441661
+      "rmse": 2.585463402,
+      "mae": 1.7596114634,
+      "r2": 0.8561170222
     },
     "group_kfold": {
-      "rmse": 2.509808338286402,
-      "mae": 1.7319560643564373,
-      "r2": 0.8696014022762492,
-      "rmse_fold_sd": 0.26786880632012744
+      "rmse": 2.5098083383,
+      "mae": 1.7319560644,
+      "r2": 0.8696014023,
+      "rmse_fold_sd": 0.2678688063
     },
     "parameters": {
       "max_features": 0.5,
@@ -32,23 +32,23 @@
     },
     "selection_sentence": "A model keeps the AI and job-ad features only if they lower its test RMSE significantly, which is the case for 0 of the 10 model and specification combinations. Among the resulting 10 candidates the preferred Stage 2 model is random forest, autoregressive, without AI and job-ad features (test RMSE 2.585 points): it has the lowest test RMSE by more than the tolerance of 0.05 points. Its gain over persistence is statistically significant (95% bootstrap interval of the RMSE difference -0.82 to -0.03). The best candidate of another model family is LASSO, autoregressive, without AI and job-ad features with 2.642, 0.056 points behind; the difference between the two is not statistically significant (interval -0.27 to +0.14). Refitted with 10 other random seeds, the preferred forest has a test RMSE between 2.569 and 2.593. For some seeds the gap is inside the tolerance, so the two families are equivalent for practical purposes on this test set; the forecast under each is compared below.",
     "runner_up": "LASSO, autoregressive, without AI and job-ad features",
-    "runner_up_test_rmse": 2.6416820087096626,
+    "runner_up_test_rmse": 2.6416820087,
     "runner_up_difference_ci95": [
-      -0.27341898823041977,
-      0.138695363322474
+      -0.2734189882,
+      0.1386953633
     ],
     "vs_persistence": {
       "significantly_better_than_persistence": true,
-      "ci95_low_vs_persistence": -0.8208753709416055,
-      "ci95_high_vs_persistence": -0.03334572277423247
+      "ci95_low_vs_persistence": -0.8208753709,
+      "ci95_high_vs_persistence": -0.0333457228
     },
     "forest_seed_spread": {
       "seeds": 10,
-      "min_rmse": 2.5685552601893393,
-      "max_rmse": 2.5926289777169313,
-      "sd_rmse": 0.008563171678677036
+      "min_rmse": 2.5685552602,
+      "max_rmse": 2.5926289777,
+      "sd_rmse": 0.0085631717
     },
-    "test_rmse_vs_persistence_pct": -14.065320349023136
+    "test_rmse_vs_persistence_pct": -14.065320349
   },
   "ai_oja_effect": {
     "combinations": 10,
@@ -56,24 +56,24 @@
     "test_rmse_unchanged": 1,
     "test_rmse_higher": 4,
     "significant_improvements": 0,
-    "mean_change_test_rmse": 0.023406481497484234,
-    "median_change_test_rmse": -0.0008456158551009008,
+    "mean_change_test_rmse": 0.0234064815,
+    "median_change_test_rmse": -0.0008456159,
     "negligible_changes": 6,
     "negligible_change_points": 0.01,
-    "min_change_test_rmse": -0.05527192443815876,
-    "max_change_test_rmse": 0.2859880130731476,
+    "min_change_test_rmse": -0.0552719244,
+    "max_change_test_rmse": 0.2859880131,
     "group_kfold_lower": 2,
     "group_kfold_unchanged": 1,
     "group_kfold_higher": 7,
-    "mean_change_group_kfold_rmse": 0.049719650499784995,
-    "median_change_group_kfold_rmse": 0.01814353366044963
+    "mean_change_group_kfold_rmse": 0.0497196505,
+    "median_change_group_kfold_rmse": 0.0181435337
   },
   "largest_increase_note": "The largest increase (decision tree, structural) comes with a different tuned setting (max_depth 2, min_samples_leaf 10 with the two features, max_depth 3, min_samples_leaf 10 without), and that tree does not split on the added features at all: the change comes from the tuning, not from the features.",
   "ai_adoption_shift": {
-    "mean_train": 7.731256281407035,
-    "mean_test": 13.246878048780486,
-    "mean_forecast": 19.549713114754102,
-    "test_rows_above_train_max_pct": 33.65853658536586,
+    "mean_train": 7.7312562814,
+    "mean_test": 13.2468780488,
+    "mean_forecast": 19.5497131148,
+    "test_rows_above_train_max_pct": 33.6585365854,
     "regions_in_both_years": 198,
     "regions_changing_level": 17,
     "countries_changing_level": "Bulgaria 4, Denmark 5, Lithuania 2 and Romania 6"
@@ -81,22 +81,24 @@
   "ai_indicators_alone": {
     "model": "Random forest",
     "test_rows": 205,
-    "alone_test_rmse": 6.397267785356757,
-    "alone_test_r2": 0.11910998175164778,
-    "alone_linear_test_rmse": 6.612021498650334,
-    "alone_linear_test_r2": 0.05897504187515501,
-    "correlation_ai_adoption": -0.22195268403023025,
-    "correlation_ict_job_ads": -0.2865479936409386
+    "alone_test_rmse": 6.3972677854,
+    "alone_test_r2": 0.1191099818,
+    "alone_linear_test_rmse": 6.6120214987,
+    "alone_linear_test_r2": 0.0589750419,
+    "alone_regions_held_out_rmse": 6.5427600826,
+    "alone_regions_held_out_r2": 0.0785863984,
+    "correlation_ai_adoption": -0.221952684,
+    "correlation_ict_job_ads": -0.2865479936
   },
   "stage1_model_on_test_year": {
     "regions": 205,
     "stage1_model": "Random forest, autoregressive",
-    "stage1_rmse": 2.6891266983911337,
-    "stage1_mean_error": 0.7818829268292683,
-    "stage2_rmse": 2.585463402019623,
-    "stage2_mean_error": 0.006014390243865624,
-    "rmse_difference_ci95_low": -0.27937926653372824,
-    "rmse_difference_ci95_high": 0.06904863824632367
+    "stage1_rmse": 2.6891266984,
+    "stage1_mean_error": 0.7818829268,
+    "stage2_rmse": 2.585463402,
+    "stage2_mean_error": 0.0060143902,
+    "rmse_difference_ci95_low": -0.2793792665,
+    "rmse_difference_ci95_high": 0.0690486382
   },
   "forecast_2026": {
     "regions": 241,
@@ -111,91 +113,91 @@
     ],
     "fallback_regions_never_published": 2,
     "fallback_regions_latest_rate_before_2023": 25,
-    "mean": 12.521825103734441,
-    "median": 11.945999999999957,
-    "min": 4.705650000000075,
-    "max": 39.103249999999974,
-    "mean_predicted_change": -0.023385308056867324,
+    "mean": 12.5218251037,
+    "median": 11.946,
+    "min": 4.70565,
+    "max": 39.10325,
+    "mean_predicted_change": -0.0233853081,
     "regions_predicted_to_rise_by_more_than_1_point": 26,
     "regions_predicted_to_fall_by_more_than_1_point": 31,
     "regions_with_observed_rate": 211,
     "interval_coverage": 0.8,
-    "band_low_factor": 0.8231324436407039,
-    "band_high_factor": 1.225785753732534,
+    "band_low_factor": 0.8231324436,
+    "band_high_factor": 1.2257857537,
     "band_coverage_by_level": {
       "lowest third": {
         "test_region_years": 69,
-        "proportional_band": 76.81159420289855,
-        "constant_width_band": 95.65217391304348
+        "proportional_band": 76.8115942029,
+        "constant_width_band": 95.652173913
       },
       "middle third": {
         "test_region_years": 67,
-        "proportional_band": 82.08955223880598,
-        "constant_width_band": 80.59701492537313
+        "proportional_band": 82.0895522388,
+        "constant_width_band": 80.5970149254
       },
       "highest third": {
         "test_region_years": 69,
-        "proportional_band": 79.71014492753623,
-        "constant_width_band": 62.31884057971014
+        "proportional_band": 79.7101449275,
+        "constant_width_band": 62.3188405797
       }
     },
     "band_coverage_by_flag": {
       "flagged_test_values": 47,
-      "flagged_inside_pct": 65.95744680851064,
+      "flagged_inside_pct": 65.9574468085,
       "unflagged_test_values": 158,
-      "unflagged_inside_pct": 83.54430379746836
+      "unflagged_inside_pct": 83.5443037975
     },
     "features_carried_forward": [
       "GDP per inhabitant (log PPS)",
       "R&D expenditure (% of GDP)"
     ],
-    "runner_up_cross_check_correlation": 0.985538483581765,
-    "runner_up_cross_check_mean_abs_difference": 0.7707274068692291,
-    "runner_up_cross_check_max_abs_difference": 5.7994145078026165,
-    "stage1_cross_check_correlation": 0.9923256370984974,
-    "stage1_cross_check_mean_abs_difference": 0.647938361433988
+    "runner_up_cross_check_correlation": 0.9855384836,
+    "runner_up_cross_check_mean_abs_difference": 0.7707274069,
+    "runner_up_cross_check_max_abs_difference": 5.7994145078,
+    "stage1_cross_check_correlation": 0.9923256371,
+    "stage1_cross_check_mean_abs_difference": 0.6479383614
   },
   "error_direction": {
     "Random forest, autoregressive, without AI and job-ad features": {
       "high_need_threshold_pct": 17.1,
       "n": 205,
-      "mean_error_bias": 0.006014390243865624,
+      "mean_error_bias": 0.0060143902,
       "under_predicted_n": 94,
-      "under_predicted_pct": 45.853658536585364,
-      "mean_under_prediction": 1.9252835106382629,
+      "under_predicted_pct": 45.8536585366,
+      "mean_under_prediction": 1.9252835106,
       "under_by_more_than_3_points": 20,
-      "largest_under_prediction": 8.559499999999705,
+      "largest_under_prediction": 8.5595,
       "over_predicted_n": 111,
-      "over_predicted_pct": 54.146341463414636,
-      "mean_over_prediction": 1.619312612612651,
+      "over_predicted_pct": 54.1463414634,
+      "mean_over_prediction": 1.6193126126,
       "over_by_more_than_3_points": 13,
-      "largest_over_prediction": 13.875849999999657,
-      "rmse_high_need_regions": 2.9714991267358815,
-      "rmse_other_regions": 2.440397131672997,
+      "largest_over_prediction": 13.87585,
+      "rmse_high_need_regions": 2.9714991267,
+      "rmse_other_regions": 2.4403971317,
       "high_need_region_years": 52,
       "high_need_correctly_flagged": 40,
       "high_need_missed": 12,
       "false_alarms": 13,
-      "recall_pct": 76.92307692307692,
-      "precision_pct": 75.47169811320755,
+      "recall_pct": 76.9230769231,
+      "precision_pct": 75.4716981132,
       "high_need_among_top_predictions": 40
     },
     "Baseline B1: persistence": {
       "high_need_threshold_pct": 17.1,
       "n": 205,
-      "mean_error_bias": -0.10634146341463407,
+      "mean_error_bias": -0.1063414634,
       "under_predicted_n": 100,
-      "under_predicted_pct": 48.78048780487805,
-      "mean_under_prediction": 1.8349999999999997,
-      "under_by_more_than_3_points": 17,
+      "under_predicted_pct": 48.7804878049,
+      "mean_under_prediction": 1.835,
+      "under_by_more_than_3_points": 16,
       "largest_under_prediction": 9.1,
       "over_predicted_n": 102,
-      "over_predicted_pct": 49.75609756097561,
-      "mean_over_prediction": 2.012745098039216,
+      "over_predicted_pct": 49.756097561,
+      "mean_over_prediction": 2.012745098,
       "over_by_more_than_3_points": 18,
       "largest_over_prediction": 20.6,
-      "rmse_high_need_regions": 3.3965480213797155,
-      "rmse_other_regions": 2.8648649148593646,
+      "rmse_high_need_regions": 3.3965480214,
+      "rmse_other_regions": 2.8648649149,
       "high_need_region_years": 52,
       "high_need_correctly_flagged": 39,
       "high_need_missed": 13,

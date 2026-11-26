@@ -84,6 +84,7 @@ from modelling import (
     group_kfold_metrics,
     persistence_prediction,
     rank_by_importance,
+    regions_held_out_prediction,
     regression_metrics,
     transformed_feature_names,
     tune_with_group_kfold,
@@ -117,6 +118,7 @@ from utils import (
     save_figure,
     save_table,
     write_caption,
+    write_summary,
 )
 
 apply_plot_style()
@@ -758,6 +760,10 @@ def ai_indicators_alone(rows: dict, results: dict, model_key: str) -> dict:
         metrics = regression_metrics(actual, prediction)
         facts[f"{name}_test_rmse"], facts[f"{name}_test_r2"] = metrics["rmse"], metrics["r2"]
     pooled = rows["pooled"]
+    # The same test rows, each region predicted by a model that was fitted without that region.
+    held_out = regression_metrics(actual, regions_held_out_prediction(
+        model_key, parameters, STAGE2_EXTRA_FEATURES, [], rows["train"], rows["test"], TARGET_COLUMN))
+    facts["alone_regions_held_out_rmse"], facts["alone_regions_held_out_r2"] = held_out["rmse"], held_out["r2"]
     facts["correlation_ai_adoption"] = float(pooled["ai_ent_share_lag1"].corr(pooled[TARGET_COLUMN]))
     facts["correlation_ict_job_ads"] = float(pooled["oja_ict_specialist_share_lag1"].corr(pooled[TARGET_COLUMN]))
     return facts
@@ -1078,7 +1084,7 @@ def main() -> None:
         "forecast_2026": forecast_summary,
         "error_direction": error_direction.set_index("model").to_dict(orient="index"),
     }
-    (TABLES_DIR / "stage2_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    write_summary("stage2_summary", summary)
     print_section("SUMMARY OF STAGE 2")
     print(f"  Adding AI and job-ad features: test RMSE lower in {effect['test_rmse_lower']}, unchanged in "
           f"{effect['test_rmse_unchanged']} and higher in {effect['test_rmse_higher']} of {effect['combinations']} "

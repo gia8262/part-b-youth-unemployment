@@ -32,8 +32,6 @@ Run from the repository root:  python src/03_descriptives.py
 
 from __future__ import annotations
 
-import json
-
 import numpy as np
 import pandas as pd
 
@@ -59,7 +57,6 @@ from utils import (
     SOURCE_NOTE_MAP,
     STAGE2_EXTRA_FEATURES,
     STRUCTURAL_FEATURES,
-    TABLES_DIR,
     TARGET_COLUMN,
     VERY_HIGH_RATE_PCT,
     YOUTH_UNEMPLOYMENT_MAP_BREAKS,
@@ -73,6 +70,7 @@ from utils import (
     save_figure,
     save_table,
     write_caption,
+    write_summary,
 )
 
 apply_plot_style()
@@ -181,8 +179,10 @@ def iqr_outlier_table(panel_stage1: pd.DataFrame, panel_stage2: pd.DataFrame) ->
         values = panel[column].dropna()
         first_quartile, third_quartile = values.quantile(0.25), values.quantile(0.75)
         interquartile_range = third_quartile - first_quartile
-        lower_fence = first_quartile - 1.5 * interquartile_range
-        upper_fence = third_quartile + 1.5 * interquartile_range
+        # Rounded to nine decimals: the quartiles 7.2 and 18.4 give a fence of 35.199999999999996
+        # in floating-point arithmetic, and a rate of exactly 35.2 would then count as above 35.2.
+        lower_fence = round(first_quartile - 1.5 * interquartile_range, 9)
+        upper_fence = round(third_quartile + 1.5 * interquartile_range, 9)
         below, above = int((values < lower_fence).sum()), int((values > upper_fence).sum())
         rows.append({
             "variable": column, "label": feature_label(column), "n": len(values),
@@ -668,7 +668,7 @@ def main() -> None:
     print(f"  AI adoption at genuinely regional level: {facts['regional_ai_region_years']} of {len(panel_stage2)} stage 2 "
           f"region-years ({facts['regional_ai_share_pct']:.1f}%), in {facts['regional_ai_countries']} countries")
     summary = {"duplicate_region_year_keys": duplicate_keys, **facts}
-    (TABLES_DIR / "descriptives_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    write_summary("descriptives_summary", summary)
     print("\n  saved outputs/tables/descriptives_summary.json; captions written to outputs/figures/captions.md")
 
 

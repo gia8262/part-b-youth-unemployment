@@ -93,6 +93,7 @@ from modelling import (
     lowest_rate_in_high_need_group,
     persistence_prediction,
     rank_by_importance,
+    regions_held_out_prediction,
     regression_metrics,
     select_preferred_model,
     transformed_feature_names,
@@ -119,7 +120,6 @@ from utils import (
     STAGE1_TRAIN_YEARS,
     STAGE1_VALIDATION_YEAR,
     STRUCTURAL_FEATURES,
-    TABLES_DIR,
     TARGET_COLUMN,
     apply_plot_style,
     feature_label,
@@ -130,6 +130,7 @@ from utils import (
     save_figure,
     save_table,
     write_caption,
+    write_summary,
 )
 
 apply_plot_style()
@@ -1153,8 +1154,8 @@ def caption_predicted_vs_actual(test_rows: pd.DataFrame, error_direction: pd.Dat
         (persistence: {int(persistence_row[LARGE_UNDER_COLUMN])} and
         {int(persistence_row[LARGE_OVER_COLUMN])}). For the quarter of region-years with the highest
         actual rates (at least {high_need_line:.1f}%), the RMSE is {main_row['rmse_high_need_regions']:.2f}
-        points against {main_row['rmse_other_regions']:.2f} elsewhere. With a fixed line at {high_need_line:.1f}%
-        the model places {int(main_row['high_need_correctly_flagged'])} of these {high_need_n} above the line,
+        points against {main_row['rmse_other_regions']:.2f} elsewhere. With a fixed line at the cut-off of
+        that quarter ({main_row['high_need_threshold_pct']:.3f}%) the model places {int(main_row['high_need_correctly_flagged'])} of these {high_need_n} above the line,
         misses {int(main_row['high_need_missed'])} and raises {int(main_row['false_alarms'])} false alarms
         (persistence: {int(persistence_row['high_need_correctly_flagged'])},
         {int(persistence_row['high_need_missed'])} and {int(persistence_row['false_alarms'])}). As a confusion
@@ -1198,9 +1199,16 @@ def reliability_split(robustness: pd.DataFrame, specification: str) -> dict:
 def indicator_group_table(rows: dict, results: dict, baselines: dict, model_key: str) -> pd.DataFrame:
     """The research question group by group: how do the levels of each group of indicators predict the target?
 
-    Three views per group, all on the fitting and test rows of the main comparison:
+    Four views per group:
       alone      a model that sees only the indicators of this group: no other indicator, no
-                 country, no year. Its error says how well the group predicts by itself;
+                 country, no year, fitted and tested on the rows of the main comparison. Its
+                 error says how well the group predicts next year's rate of regions it knows;
+      held out   the same test rows, but every region is predicted by a model that was fitted
+                 without that region (regions_held_out_prediction, 5 folds of regions). A forest
+                 that has seen a region in earlier years can recognise it by indicators that
+                 hardly change, such as population and density, and repeat its earlier rate.
+                 With the region held out it cannot, so this view says what the LEVELS of the
+                 indicators tell about a region. Same rows as 'alone', so the two compare;
       direction  the range of the correlations of its indicators with the target, and how many
                  are negative (a higher value goes with lower youth unemployment);
       without    the structural specification with this group left out. The rise in error says
@@ -1220,13 +1228,20 @@ def indicator_group_table(rows: dict, results: dict, baselines: dict, model_key:
                                         fit_rows, test_rows, TARGET_COLUMN)
         return regression_metrics(actual, prediction)
 
+    def error_with_regions_held_out(features: list[str], categorical: list[str]) -> dict:
+        prediction = regions_held_out_prediction(model_key, parameters, features, categorical,
+                                                 fit_rows, test_rows, TARGET_COLUMN)
+        return regression_metrics(actual, prediction)
+
     table_rows = []
     for group, features in [*INDICATOR_GROUPS.items(), ("all four groups together", STRUCTURAL_FEATURES)]:
         preferred, linear = error_alone(features, model_key), error_alone(features, "ols")
+        held_out = error_with_regions_held_out(features, [])
         correlations = fit_and_test_rows[features].corrwith(fit_and_test_rows[TARGET_COLUMN])
         row = {"indicator_group": group, "indicators": len(features),
                "alone_test_rmse": preferred["rmse"], "alone_test_r2": preferred["r2"],
                "alone_linear_test_rmse": linear["rmse"], "alone_linear_test_r2": linear["r2"],
+               "alone_regions_held_out_rmse": held_out["rmse"], "alone_regions_held_out_r2": held_out["r2"],
                "correlation_with_target_min": correlations.min(), "correlation_with_target_max": correlations.max(),
                "indicators_with_negative_correlation": int((correlations < 0).sum())}
         if group in INDICATOR_GROUPS:
@@ -1239,6 +1254,9 @@ def indicator_group_table(rows: dict, results: dict, baselines: dict, model_key:
     table = pd.DataFrame(table_rows)
     table.insert(2, "model", MODEL_LABELS[model_key])
     table["full_structural_test_rmse"] = full_rmse
+    full_held_out = error_with_regions_held_out(SPECIFICATIONS["structural"], CATEGORICAL_FEATURES)
+    table["full_structural_regions_held_out_rmse"] = full_held_out["rmse"]
+    table["full_structural_regions_held_out_r2"] = full_held_out["r2"]
     table["persistence_test_rmse"] = baselines["persistence"]["test"]["rmse"]
     table["country_mean_test_rmse"] = baselines["country_mean"]["test"]["rmse"]
     return table
@@ -1355,7 +1373,7 @@ def main() -> None:
     summary = build_summary(sample, rows, baselines, results, preferred, preferred_by_specification,
                             tied_by_specification, selection_reasons, lasso_summary, robustness, errors)
     persistence_rmse = summary["persistence_test_rmse"]
-    (TABLES_DIR / "stage1_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    write_summary("stage1_summary", summary)
     for specification, entry in summary["preferred_by_specification"].items():
         print(f"  {specification:14s}: {entry['model_label']}, test RMSE {entry['test']['rmse']:.3f} "
               f"({entry['test_rmse_vs_persistence_pct']:+.1f}% vs persistence), MAE {entry['test']['mae']:.3f}, "

@@ -41,6 +41,7 @@ from modelling import (
     lowest_rate_in_high_need_group,
 )
 from utils import (
+    EXISTING_ANALYSES,
     AI_GRANULARITY_COLUMN,
     COVID_TARGET_YEARS,
     EU27_COUNTRY_NAMES,
@@ -174,26 +175,10 @@ TABLE_NOTES = {
         "The stakeholder-facing output, sorted from highest to lowest predicted rate; regions without a prediction last."),
     "tab_35_stage1_indicator_groups": (
         "The research question group by group",
-        "How each group of indicators predicts on its own (a model that sees only that group), the direction of "
-        "its correlations with the target, and the error of the full model without it."),
+        "How each group of indicators predicts on its own (a model that sees only that group), on the test years "
+        "with and without the region in the fitting data, the direction of its correlations with the target, and "
+        "the error of the full model without it."),
 }
-
-# Existing analyses that were consulted (the course brief asks for them to be disclosed).
-EXISTING_ANALYSES = [
-    "Regional unemployment prediction with machine learning on 198 NUTS 2 regions, 2000-2019 (University of Molise, "
-    "Economics and Statistics Discussion Paper 25/101, 2025): tree-based models outperform regression.",
-    "Celbis, M. G. (2023), \"Unemployment in Rural Europe: A Machine Learning Perspective\", Applied Spatial Analysis "
-    "and Policy 16, 1071-1095 (individual-level, tree ensembles, SHAP).",
-    "\"The geography of artificial intelligence in European regions: innovation, exposure and use\", Regional Studies "
-    "60(1), 2026 (maps AI adoption across NUTS 2, uses `isoc_r_eb_ain2`).",
-    "OECD (2025), \"Emerging divides in the transition to artificial intelligence\" (regional AI adoption vs Regional "
-    "Innovation Scoreboard).",
-    "Grigorescu et al. (2025), Systems 13(8):649 (NEET and digital indicators, country level).",
-    "Cedefop / ESRI, \"Determinants of Regional Youth Employment\" (Cowork4YOUTH project report).",
-    "Eurostat Statistics Explained articles: \"Unemployment statistics at regional level\", \"Digital society "
-    "statistics at regional level\".",
-]
-
 
 # --------------------------------------------------------------------------- #
 # Small helpers
@@ -611,15 +596,23 @@ def write_indicator_groups(add, data: dict) -> None:
                    f"({row.rmse_rise_without_group:+.2f})")
         add(f"  - {row.indicator_group.capitalize()} ({row.indicators} indicators): alone RMSE {row.alone_test_rmse:.2f}, "
             f"R squared {row.alone_test_r2:.2f} (linear regression {row.alone_linear_test_rmse:.2f}, "
-            f"{row.alone_linear_test_r2:.2f}); correlations with the target {row.correlation_with_target_min:+.2f} to "
+            f"{row.alone_linear_test_r2:.2f}); alone with the region held out of the fitting (same test rows): RMSE "
+            f"{row.alone_regions_held_out_rmse:.2f}, R squared {row.alone_regions_held_out_r2:.2f}; correlations with the "
+            f"target {row.correlation_with_target_min:+.2f} to "
             f"{row.correlation_with_target_max:+.2f}, {row.indicators_with_negative_correlation} negative{without}.")
     add(f"  - Enterprise AI adoption and the ICT job-ad share alone (Stage 2 sample, test year {STAGE2_TEST_YEAR}, "
         f"{in_sentence(alone['model'])}): RMSE {alone['alone_test_rmse']:.2f}, R squared {alone['alone_test_r2']:.2f} "
-        f"(linear regression {alone['alone_linear_test_rmse']:.2f}, {alone['alone_linear_test_r2']:.2f}); correlation "
-        f"with the target {alone['correlation_ai_adoption']:+.2f} and {alone['correlation_ict_job_ads']:+.2f}.")
+        f"(linear regression {alone['alone_linear_test_rmse']:.2f}, {alone['alone_linear_test_r2']:.2f}); with the "
+        f"region held out of the fitting: RMSE {alone['alone_regions_held_out_rmse']:.2f}, R squared "
+        f"{alone['alone_regions_held_out_r2']:.2f}; correlation with the target "
+        f"{alone['correlation_ai_adoption']:+.2f} and {alone['correlation_ict_job_ads']:+.2f}.")
     add("  - Reading: a group can predict on its own and still add nothing to the full model, when the other "
-        "indicators carry the same information. 'Alone' answers how the levels of a group predict youth "
-        "unemployment; 'without' answers what the group adds to the others.")
+        "indicators carry the same information. 'Alone' on the test years answers how well a group predicts the "
+        "next year of regions the model has seen before; a forest can recognise such a region by indicators that "
+        "hardly change (population, density) and repeat its earlier rate. 'With the region held out' removes that: "
+        "the same test rows are predicted by models fitted without the region (5 folds of regions), so it says "
+        "what the levels of the indicators tell about a region the model does not know. 'Without' answers what "
+        "the group adds to the others.")
 
 
 def error_direction_sentence(label: str, entry: dict) -> str:
@@ -628,8 +621,9 @@ def error_direction_sentence(label: str, entry: dict) -> str:
             f"{entry['under_predicted_pct']:.0f}% of region-years; under by more than {LARGE_ERROR_THRESHOLD:.0f} "
             f"points: {entry[LARGE_UNDER_COLUMN]}, over by more than {LARGE_ERROR_THRESHOLD:.0f} points: "
             f"{entry[LARGE_OVER_COLUMN]}. Of the {entry['high_need_region_years']} region-years with the highest "
-            f"quarter of actual rates (at least {lowest_rate_in_high_need_group(entry['high_need_threshold_pct']):.1f}%), "
-            f"{entry['high_need_correctly_flagged']} are predicted above that level, {entry['high_need_missed']} are "
+            f"quarter of actual rates (at least {lowest_rate_in_high_need_group(entry['high_need_threshold_pct']):.1f}%; "
+            f"cut-off {entry['high_need_threshold_pct']:.3f}%), {entry['high_need_correctly_flagged']} are predicted at "
+            f"or above the cut-off, {entry['high_need_missed']} are "
             f"missed, and there are {entry['false_alarms']} false alarms (recall {entry['recall_pct']:.0f}%, precision "
             f"{entry['precision_pct']:.0f}%); among the {entry['high_need_region_years']} highest predictions, "
             f"{entry['high_need_among_top_predictions']} are high-need region-years.")
@@ -824,8 +818,8 @@ def write_insights(add, data: dict) -> None:
     add("4. **Level and ranking are different questions for a funder.** In the Stage 1 test years the preferred model "
         f"predicts {level} on average ({model_errors['mean_error_bias']:+.2f} points; the target changed by "
         f"{stage1['mean_yearly_change_fit_years']:+.2f} points a year in the fitting years and by "
-        f"{stage1['mean_yearly_change_test_years']:+.2f} in the test years). With a fixed line at "
-        f"{lowest_rate_in_high_need_group(model_errors['high_need_threshold_pct']):.1f}% it places "
+        f"{stage1['mean_yearly_change_test_years']:+.2f} in the test years). With a fixed line at the cut-off of the "
+        f"top quarter of actual rates ({model_errors['high_need_threshold_pct']:.3f}%) it places "
         f"{model_errors['high_need_correctly_flagged']} of "
         f"the {model_errors['high_need_region_years']} high-need region-years above the line with "
         f"{model_errors['false_alarms']} false alarms (recall {model_errors['recall_pct']:.0f}%, precision "

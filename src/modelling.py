@@ -166,7 +166,9 @@ def error_direction_row(label: str, actual: np.ndarray, predicted: np.ndarray, h
     precision (share of the flagged region-years that are high need).
     """
     actual, predicted = np.asarray(actual, dtype=float), np.asarray(predicted, dtype=float)
-    residual = actual - predicted
+    # Rounded to nine decimals: 8.3 - 5.3 is 3.000000000000001 in floating-point arithmetic and
+    # would otherwise be counted as a miss of more than 3 points.
+    residual = np.round(actual - predicted, 9)
     under, over = residual[residual > 0], residual[residual < 0]
     is_high_need, flagged = actual >= high_need_threshold, predicted >= high_need_threshold
     highest_predictions = np.argsort(-predicted, kind="stable")[:int(is_high_need.sum())]
@@ -365,6 +367,26 @@ def group_kfold_predictions(model_key: str, parameters: dict, numeric_features: 
         predictions[test_index] = pipeline.predict(rows.iloc[test_index][feature_columns])
         fold_of_row[test_index] = fold
     return predictions, fold_of_row
+
+
+def regions_held_out_prediction(model_key: str, parameters: dict, numeric_features: list[str],
+                                categorical_features: list[str], fit_rows: pd.DataFrame,
+                                predict_rows: pd.DataFrame, target_column: str, n_splits: int = 5) -> np.ndarray:
+    """Predict 'predict_rows' with models that have never seen the regions they predict.
+
+    The regions of 'predict_rows' are divided into n_splits folds. For each fold a model is
+    fitted on the 'fit_rows' of all other regions and predicts the fold's rows. Compared with
+    fit_and_predict on the same rows, the one difference is that the model has not seen the
+    region in earlier years, so it cannot recognise it by indicators that hardly change (its
+    population, for example) and repeat its earlier rate.
+    """
+    predictions = np.full(len(predict_rows), np.nan)
+    for _, fold_index in GroupKFold(n_splits=n_splits).split(predict_rows, groups=predict_rows["geo"]):
+        fold_rows = predict_rows.iloc[fold_index]
+        rows_of_other_regions = fit_rows[~fit_rows["geo"].isin(fold_rows["geo"])]
+        _, predictions[fold_index] = fit_and_predict(model_key, parameters, numeric_features, categorical_features,
+                                                     rows_of_other_regions, fold_rows, target_column)
+    return predictions
 
 
 def group_kfold_metrics(model_key: str, parameters: dict, numeric_features: list[str],
