@@ -1,6 +1,6 @@
 # Part B: Predicting regional youth unemployment in the EU
 
-BM04BIM Big Data Management and Analytics (RSM), group project Part B. Team: Dana, Johannes, Gia.
+BM04BIM Big Data Management and Analytics (RSM), group project Part B. Team: Alexia, Dana, Florian, Johannes, and Robin
 
 **Dataset access link:** https://ec.europa.eu/eurostat/data/database (Eurostat open database).
 All data are pulled through Eurostat's public API by `src/01_download_eurostat.py`. The 23 tables,
