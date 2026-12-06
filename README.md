@@ -1,48 +1,137 @@
-# Part B: Predicting regional youth unemployment in the EU
+# Predicting regional youth unemployment in the EU
 
-BM04BIM Big Data Management and Analytics (RSM), group project Part B. Team: Alexia, Dana, Florian, Johannes, and Robin
+Group project, Part B, for BM04BIM Big Data Management and Analytics (Rotterdam School of Management,
+2026). Team: Alexia, Dana, Florian, Johannes and Robin.
 
-**Dataset access link:** https://ec.europa.eu/eurostat/data/database (Eurostat open database).
-All data are pulled through Eurostat's public API by `src/01_download_eurostat.py`. The 23 tables,
-their filters and one direct link per table are listed in
-[outputs/tables/tab_01_download_summary.md](outputs/tables/tab_01_download_summary.md). The exact files
-used in the analysis are part of this folder: the tables as downloaded in `data/raw/` (with the pull date
-in `data/raw/pull_log.csv`) and the modelling panels built from them in `data/processed/`.
-Region boundaries for the maps come from GISCO (NUTS 2024, level 2):
-© EuroGeographics for the administrative boundaries.
+We predict the youth unemployment rate (ages 15-29) of every EU region one year ahead from official
+Eurostat figures of the year before on digital adoption, the economy and labour market, demography and
+education, and we test whether the share of enterprises that use AI makes the prediction better. The data
+cover the EU's 244 regions (NUTS 2) in 27 countries from 2016 to 2025. The analysis is written in Python:
+every table, figure and number in `outputs/` is produced by the code in `src/`.
 
-## What the project does
+## Start here
 
-**Research question.** How do the levels of digital and AI adoption, together with economic and education
-indicators, predict youth unemployment in European regions?
+You do not need to run anything: all data and results are already in this folder.
 
-**Predictive question** (the research question made testable). Can a region's youth unemployment rate
-(age 15-29) in year t be predicted from its digital adoption, economic and education indicators observed in
-year t-1, and does adding enterprise AI adoption and digital labour demand improve that prediction?
+| If you want to ... | Open |
+|---|---|
+| understand the whole analysis in plain words, with every figure explained | [`outputs/report_outline.md`](outputs/report_outline.md) |
+| look up an exact number, a complete table or a figure caption | [`outputs/report_inputs.md`](outputs/report_inputs.md) |
+| see the dataset we analysed (one row per region and year) | [`data/processed/panel_stage1.csv`](data/processed/panel_stage1.csv) |
+| know what a column means | [`data/processed/data_dictionary.csv`](data/processed/data_dictionary.csv) |
+| know what each data file is and where it comes from | [`data/README.md`](data/README.md) |
+| see the original downloads from Eurostat | [`data/raw/`](data/raw/) |
+| find a particular result | [The main tables and figures](#the-main-tables-and-figures) below |
+| run the analysis again | [How to run the code](#how-to-run-the-code) below |
 
-**Unit of observation.** NUTS 2 region x year, EU27 (244 regions, NUTS 2024).
+`.csv` files open in Excel. `.md` files are text with light formatting (Markdown); they read best on GitHub
+or in a Markdown viewer (in VS Code: right-click the file and choose Open Preview), where the figures show.
 
-**Design.**
+## What is in this folder
 
-| | Stage 1: structural panel | Stage 2: AI extension |
+```
+part-b-youth-unemployment/
+├── README.md               this file
+├── requirements.txt        the Python packages the code needs, with their versions
+├── data/
+│   ├── README.md           every data file explained
+│   ├── raw/                the 23 Eurostat tables exactly as downloaded (one .csv per table), the
+│   │                       download log (pull_log.csv) and the region boundaries for the maps
+│   └── processed/          what the code built from them: the dataset (panel_stage1.csv), the smaller
+│                           dataset with AI adoption (panel_stage2.csv), the input rows for the 2026
+│                           prediction, every indicator per region and year, the data dictionary, the
+│                           list of filled-in values and the list of regions
+├── src/                    the code: 8 scripts that run in order and 2 files of shared functions
+└── outputs/
+    ├── report_outline.md   the guide to the whole analysis (start here)
+    ├── report_inputs.md    every number, table and figure caption in one file
+    ├── tables/             the 35 result tables (.csv, for Excel)
+    ├── figures/            the 16 figures (PNG, 300 dpi) and captions.md with a paragraph on each
+    └── summaries/          4 .json files with key numbers that the scripts pass on to each other
+```
+
+Every table and figure has a fixed number (`tab_17_...`, `fig_06_...`), and the guide and the report refer
+to them by it. Table 35 was added last: script 4 writes it, although its number comes after the tables of
+script 5.
+
+## The data in short
+
+- **Source.** Eurostat, the statistical office of the EU: 23 tables (269,617 values) downloaded through its
+  public API on 22 November 2026; Table 1 lists each table with its filter. Region boundaries for the maps:
+  GISCO, NUTS 2024.
+- **One row is one region in one year.** 244 NUTS 2 regions in the 27 EU countries. Each row holds the youth
+  unemployment rate of one year (2016-2025) and the indicators of the year before.
+- **The dataset** (`panel_stage1.csv`): 2,147 rows (240 regions) and 55 columns; the models use the 2,102
+  rows that also have last year's rate. **The smaller dataset** (`panel_stage2.csv`, rates of 2024 and 2025): the same
+  columns plus enterprise AI adoption and the share of online job ads for ICT specialists, 417 rows.
+- **The indicators**, all of the year before:
+
+| Group | Indicators |
+|---|---|
+| Digital adoption (6) | households with internet; daily internet use; internet use in the last 3 months; internet banking; social networks; online shopping |
+| Economy and labour market (8) | GDP per inhabitant; employment rate; total unemployment rate; employment shares of information and communication, industry, high-tech sectors and knowledge-intensive services; R&D expenditure |
+| Demography (3) | share of people aged 15-29; population; population density |
+| Education (4) | tertiary education at ages 25-64 and 25-34; early leavers from education and training; adult learning |
+| Smaller dataset only (2) | enterprises using AI; share of online job ads for ICT specialists |
+
+Definitions, units and the Eurostat table of every column: `data/processed/data_dictionary.csv`.
+
+## The results in short
+
+- **Best model:** a random forest that also uses last year's youth unemployment rate. On 2024-2025, years it
+  had not seen, its typical error is 2.58 percentage points (RMSE), 13% less than predicting "same as last
+  year" (2.96); the difference is statistically significant. From the indicators alone it is off by 2.60,
+  which is not significantly better than "same as last year".
+- **What predicts youth unemployment:** for a region the model has not seen, the economic indicators alone
+  explain 78% of the differences between regions, digital adoption 30%, AI adoption with ICT job ads 8% (on
+  the smaller dataset), and demography and education nothing. Together, the prediction rests on last year's unemployment and
+  employment rates.
+- **AI adoption and ICT job ads** do not improve the prediction: added to the other indicators they change
+  the error by -0.001 points (the median over ten model versions).
+- **2026:** a predicted youth unemployment rate for 241 regions, each with a margin of about -18% to +23% of
+  the prediction (Table 34, Figure 15).
+
+The guide explains each result, where its numbers come from and what it means.
+
+## The main tables and figures
+
+| What | Table | Figure |
 |---|---|---|
-| Target years | 2016-2025 | 2024-2025 |
-| Features (observed in t-1) | 21 digital, economic, demographic and education indicators, country, year, COVID flag | the same (without year and COVID flag) plus enterprise AI adoption and the ICT-specialist share of online job ads |
-| Split | train 2016-2022, tune on 2023, test 2024-2025 | train 2024, test 2025 |
-| Also | GroupKFold by region (unseen regions) | GroupKFold by region; prediction for 2026 |
+| The 23 Eurostat tables, their filters and links | `tab_01_download_summary` | |
+| Rows left after each preparation step | `tab_09_panel_row_counts` | |
+| Descriptive statistics of every variable | `tab_13_descriptive_statistics` | `fig_01`, `fig_02` |
+| Correlations with youth unemployment | `tab_15_correlation_with_target` | `fig_03` |
+| All models compared (main result) | `tab_17_stage1_model_comparison` | `fig_06` |
+| Each group of indicators on its own (answer to the research question) | `tab_35_stage1_indicator_groups` | |
+| Which indicators the best model relies on | `tab_22_stage1_permutation_importance` | `fig_09` |
+| Where the best model is wrong | `tab_23` to `tab_26` | `fig_11`, `fig_14` |
+| Checks under other choices | `tab_27_stage1_robustness` | |
+| With and without AI adoption | `tab_29_stage2_model_comparison` | `fig_12` |
+| The 2026 prediction for every region | `tab_34_forecast_2026_by_region` | `fig_15`, `fig_16` |
 
-Five models (linear regression, LASSO, decision tree, random forest, gradient boosting) are compared with
-two baselines (last year's value; country mean) in two specifications: *structural* (no lagged target) and
-*autoregressive* (structural plus last year's youth unemployment rate). RMSE is the primary metric.
+Tables are in `outputs/tables/`, figures in `outputs/figures/`. Section 4.4 of the guide lists every table,
+section 6 every figure.
 
-Start with **[outputs/report_outline.md](outputs/report_outline.md)** when writing the report or the deck:
-a guide in plain words to how the analysis was done, what the dataset looks like, what every result and
-every figure means and where its numbers come from, and what to write in each part of the report.
-Every number, table and figure with its caption is collected in
-**[outputs/report_inputs.md](outputs/report_inputs.md)**. The dataset is described in
-[data/README.md](data/README.md).
+## How the code is organised
 
-## How to run
+| Step | Script | What it does |
+|---|---|---|
+| 1 | `src/01_download_eurostat.py` | downloads the 23 Eurostat tables with fixed filters and saves them unchanged in `data/raw/` |
+| 2 | `src/02_build_panel.py` | builds one row per region and year: region codes, figures of larger areas, missing values, the indicators of the year before |
+| 3 | `src/03_descriptives.py` | descriptive tables and figures: distributions, map, correlations, outliers |
+| 4 | `src/04_models_stage1.py` | two baselines and five models in two versions, each group of indicators on its own, the errors, the checks |
+| 5 | `src/05_models_stage2.py` | the test with and without AI adoption, and the 2026 prediction |
+| 6 | `src/06_figures_maps.py` | the maps of the errors and of the 2026 prediction |
+| 7 | `src/07_report_inputs.py` | collects every number, table and caption in `outputs/report_inputs.md` |
+| 8 | `src/08_report_outline.py` | writes the guide, `outputs/report_outline.md` |
+| | `src/utils.py` | shared settings and functions: file paths, the indicator lists, region codes, labels, figure style |
+| | `src/modelling.py` | shared model code: model pipelines, tuning, cross-validation, error measures |
+
+Each script starts with a description of what it reads and writes, and prints what it does (row counts,
+missing values, results) while it runs. Each one reads only files written by the scripts before it; started
+too early, it stops and names the script to run first.
+
+## How to run the code
 
 Python 3.12 or newer (developed on Python 3.12.7; one of the pinned packages needs 3.12).
 
@@ -51,147 +140,54 @@ python -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
-python src/01_download_eurostat.py   # download and cache 23 Eurostat tables          (about 2 min; seconds once cached)
-python src/02_build_panel.py         # build the modelling panels                     (about 10 s)
-python src/03_descriptives.py        # descriptive tables and figures                 (about 5 s)
-python src/04_models_stage1.py       # Stage 1 models, error analysis, robustness     (about 7 min)
-python src/05_models_stage2.py       # Stage 2 models and the 2026 prediction         (about 6 min)
-python src/06_figures_maps.py        # maps of the test errors and the 2026 prediction (about 10 s)
-python src/07_report_inputs.py       # assemble outputs/report_inputs.md              (a few seconds)
-python src/08_report_outline.py      # write the guide outputs/report_outline.md (a few seconds)
+python src/01_download_eurostat.py   # the 23 Eurostat tables (seconds: they are already in data/raw/)
+python src/02_build_panel.py         # the datasets in data/processed/          (about 10 s)
+python src/03_descriptives.py        # descriptive tables and figures           (about 5 s)
+python src/04_models_stage1.py       # main models, errors, checks              (about 10 min)
+python src/05_models_stage2.py       # the AI adoption test, 2026 prediction    (about 7 min)
+python src/06_figures_maps.py        # the maps                                 (about 10 s)
+python src/07_report_inputs.py       # outputs/report_inputs.md                 (a few seconds)
+python src/08_report_outline.py      # outputs/report_outline.md                (a few seconds)
 ```
 
-Run the scripts in this order from the repository root. Each one reads only files written by the
-earlier ones, prints what it does (row counts, missing values, results) and writes its outputs; none
-depends on a notebook. Random seed 42 is used everywhere, so a re-run on the same data gives the same
-numbers (only the last decimal places of a few floating-point values can differ between machines).
-Times are for a laptop with ten cores. If a script is started before the one it depends on, it stops and
-names the script to run first.
+Run the scripts in this order from this folder. Random seed 42 is used everywhere, so a re-run gives the
+same numbers and the same files; on another computer the last decimal places can differ. A full run takes
+about 20 minutes on a laptop with ten cores.
 
-**Data vintage.** `01_download_eurostat.py` does not download a table that is already in `data/raw/`,
-so the analysis stays on the data pulled on the date in `pull_log.csv` and a re-run needs no network
-connection. To pull the current Eurostat version instead, run
-`python src/01_download_eurostat.py --refresh` (this overwrites the cached files; numbers can then change
-because Eurostat revises its tables). If a download fails, the script stops and names the table; it
+**Data version.** Script 1 does not download a table that is already in `data/raw/`, so a re-run uses
+the data of 22 November 2026 and needs no internet connection. `python src/01_download_eurostat.py
+--refresh` downloads the current Eurostat versions instead and overwrites `data/raw/`; the numbers can then
+change, because Eurostat revises its tables. If a download fails, the script stops and names the table; it
 never fills in values.
 
-## Repository layout
+## Rules the analysis follows
 
-```
-README.md                 this file
-requirements.txt          pinned package versions
-data/README.md            what every file in data/ is (generated by 02_build_panel.py)
-data/raw/                 cached Eurostat pulls (one CSV per table code), GISCO boundaries, pull_log.csv
-data/processed/           panel_stage1.csv, panel_stage2.csv, panel_stage2_forecast_2026.csv,
-                          region_year_indicators.csv, data_dictionary.csv, nuts_lookup.csv, imputation_log.csv
-src/
-  01_download_eurostat.py   inspect dimensions, pull filtered data with flags, log every pull
-  02_build_panel.py         long format, NUTS harmonisation, granularity fill, missing values, lags
-  03_descriptives.py        sample composition, descriptive statistics, outliers, correlations, figures
-  04_models_stage1.py       baselines, five models, two specifications, each group of indicators on its
-                            own, importance, errors, robustness
-  05_models_stage2.py       with vs without AI and job-ad features, the two alone, 2026 forward prediction
-  06_figures_maps.py        maps of test errors and of the 2026 prediction
-  07_report_inputs.py       collects all numbers, tables and captions into outputs/report_inputs.md
-  08_report_outline.py      guide for writing the report and the deck: outputs/report_outline.md
-  modelling.py              shared model code (pipelines, tuning, cross-validation, metrics)
-  utils.py                  shared helpers (Eurostat format, NUTS codes, flags, labels, figure style)
-outputs/figures/          fig_<nn>_<slug>.png at 300 dpi and captions.md (one paragraph per figure)
-outputs/tables/           tab_<nn>_<slug>.csv and .md, plus four JSON summaries with the checks and headline
-                          numbers of each step (panel, descriptives, stage1, stage2)
-outputs/report_inputs.md  everything the report and the deck need, generated from the files above
-outputs/report_outline.md the analysis explained in plain words and what to write where, from the same files
-notebooks/                optional exploration only; nothing the report depends on lives here
-```
+- **Only figures of the year before.** Every predictor is observed one year before the rate it predicts,
+  so the model uses nothing that would not exist at the moment of predicting. The NEET rate and figures of
+  the same year are never predictors. `02_build_panel.py` checks every predictor value against the region's
+  figure of the year before.
+- **The test years stay unseen.** In the main analysis, model settings are chosen on 2016-2023 and 2024-2025
+  is used once, for the final test; in the AI adoption test, settings are chosen within 2024 and 2025 is the
+  test year. The split is by year, not at random, because the task is to predict the next year.
+- **Same rows for every comparison.** All models and both baselines are scored on exactly the same rows.
+- **The rate we predict is never filled in.** Region-years without a published rate are left out. Missing
+  indicator values (2.9% of them) are filled in by one fixed rule that never looks at a later year, and
+  every filled-in value is marked and listed in `data/processed/imputation_log.csv`.
+- **Nothing typed in by hand.** No value is invented or edited; every number in the report comes from a
+  script in `src/`.
 
-## Data dictionary (summary)
+## Limitations
 
-The full, auto-generated dictionary is `data/processed/data_dictionary.csv` (one row per panel column, with
-its type, role, source, unit, years, territorial level, missing and imputed shares). The modelling tables hold one row per region and
-target year t. Every predictor is observed in t-1 and its name ends in `_lag1`.
+The youth unemployment rate is a survey estimate: Eurostat marks some values as low reliability and does
+not publish them where youth unemployment is too low to measure, so regions with low youth unemployment are
+under-represented. Several countries publish the digital and AI figures only for larger areas or the whole
+country. AI adoption by region exists only since 2023 and covers only enterprises with 10 or more
+employees. The models show which figures help to predict, not what causes youth unemployment. Section 8
+of the guide gives the numbers behind each point.
 
-| Variable | What it is | Unit | Eurostat table |
-|---|---|---|---|
-| `youth_unemp_rate_15_29` | **Target**: unemployed aged 15-29 as a share of the labour force aged 15-29, year t | % | lfst_r_lfu3rt |
-| `youth_unemp_rate_15_29_lag1` | Target in t-1; used only in the autoregressive specification, never imputed | % | lfst_r_lfu3rt |
-| `robustness_target_youth_unemp_rate_15_24` | Rate for ages 15-24, year t; robustness check only, never a predictor | % | lfst_r_lfu3rt |
-| `unemp_rate_15_74_lag1` | Total unemployment rate, age 15-74 | % | lfst_r_lfu3rt |
-| `hh_internet_access_lag1` | Households with internet access at home | % of households | isoc_r_iacc_h |
-| `internet_daily_use_lag1` | Individuals using the internet daily | % of individuals 16-74 | isoc_r_iuse_i |
-| `internet_use_last_3m_lag1` | Individuals who used the internet in the last 3 months | % of individuals 16-74 | isoc_r_iuse_i |
-| `internet_banking_lag1` | Individuals using internet banking | % of individuals 16-74 | isoc_r_iuse_i |
-| `social_network_use_lag1` | Individuals participating in social networks | % of individuals 16-74 | isoc_r_iuse_i |
-| `online_purchase_12m_lag1` | Individuals who ordered goods or services online in the last 12 months | % of individuals 16-74 | isoc_r_blt12_i |
-| `log_gdp_pps_per_inhabitant_lag1` | GDP per inhabitant in purchasing power standards | natural log of PPS | nama_10r_2gdp |
-| `employment_rate_20_64_lag1` | Employment rate, age 20-64 | % | lfst_r_lfe2emprt |
-| `emp_share_info_comm_lag1` | Employment in information and communication (NACE J) | % of employment | lfst_r_lfe2en2 |
-| `emp_share_industry_lag1` | Employment in industry except construction (NACE B-E) | % of employment | lfst_r_lfe2en2 |
-| `emp_share_high_tech_lag1` | Employment in high-technology sectors | % of employment | htec_emp_reg2 |
-| `emp_share_knowledge_services_lag1` | Employment in knowledge-intensive services | % of employment | htec_emp_reg2 |
-| `rd_expenditure_pct_gdp_lag1` | R&D expenditure, all sectors | % of GDP | rd_e_gerdreg |
-| `youth_population_share_lag1` | Population aged 15-29 as a share of total population | % | demo_r_pjangrp3 |
-| `log_population_total_lag1` | Total population on 1 January | natural log of persons | demo_r_pjangrp3 |
-| `log_population_density_lag1` | Population density; computed as population / area where not published | natural log of persons per km2 | demo_r_d3dens (demo_r_pjangrp3, reg_area3) |
-| `tertiary_attainment_25_64_lag1` | Population aged 25-64 with tertiary education | % | edat_lfse_04 |
-| `tertiary_attainment_25_34_lag1` | Population aged 25-34 with tertiary education | % | edat_lfse_04 |
-| `early_leavers_18_24_lag1` | Early leavers from education and training, age 18-24 | % | edat_lfse_16 |
-| `adult_learning_25_64_lag1` | Participation in education and training in the last 4 weeks, age 25-64 | % | trng_lfse_04 |
-| `ai_ent_share_lag1` | Stage 2: enterprises with 10+ employees using at least one AI technology | % of enterprises | isoc_r_eb_ain2, isoc_eb_ai |
-| `oja_ict_specialist_share_lag1` | Stage 2: online job ads for ICT specialists as a share of all online job ads, mean of four quarters | % | isoc_sk_oja1 |
-| `ai_granularity_lag1` | Stage 2: territorial level of the AI figure (NUTS2, NUTS1 or national) | category | derived |
-| `country`, `year`, `covid_flag` | Country code, target year, 1 for target years 2020-2021 | | derived |
+## Sources
 
-Other columns: identifiers (`geo`, `region_name`, `country_name`), Eurostat flags of the target
-(`target_flag`, `target_low_reliability`, `target_series_break`), one `<feature>_lag1_granularity` column
-for every feature that is not a published NUTS 2 value everywhere (NUTS2, NUTS1, national, predecessor,
-derived, imputed), and `n_features_imputed` / `imputed_features`. `imputation_log.csv` lists every imputed
-cell; its columns `geo`, `target_year` and `panel_column` join it to a panel row and column.
-
-Every file in `data/processed/` has one row per region and year (`geo`, `year`); `02_build_panel.py` checks
-that no key occurs twice and that every region code is in `nuts_lookup.csv`.
-
-`region_year_indicators.csv` holds every indicator in its own year, before lagging and imputation,
-including the NEET rate. It is used for descriptive figures only and is **not** a modelling table.
-
-## Rules the pipeline follows
-
-- **No leakage.** All predictors are observed in t-1. The NEET rate, same-year unemployment and the youth
-  unemployment ratio are never predictors. `02_build_panel.py` checks the panel columns for this and
-  compares every predictor cell with the region's own value of the year before. Imputed values use only
-  figures of the same or an earlier year, never a later one.
-- **No tuning on the test years.** In Stage 1 the tree models are tuned on 2023 and the LASSO penalty by
-  cross-validation on 2016-2022; in Stage 2 everything is tuned by 5-fold cross-validation on the 2024
-  training year.
-- **Same rows for every comparison.** Region-years without a published previous-year value are left out
-  of all model comparisons, so baselines and models are evaluated on identical rows.
-- **Region codes.** Old codes of unchanged regions are relabelled to NUTS 2024. Regions that were split
-  inherit the old region's feature values for earlier years (flagged `predecessor`); the target is never
-  inherited.
-- **Granularity.** Where a country publishes an indicator only at NUTS 1 or national level, each NUTS 2
-  region takes the parent value and the level is recorded in the granularity column.
-- **Missing values.** Region-years without a target are dropped. Features missing for more than 30% of
-  region-years are reported first and dropped only by a recorded decision (broadband and two e-government
-  definitions, see `FEATURE_DECISIONS` in `02_build_panel.py`), as was the optional household income feature.
-  Every remaining gap is filled in the same order: the region's own last published value if it is at most
-  two years old (gaps are not interpolated, which would use a later year); otherwise the median of the
-  regions of its country in that year, if at least three are published; otherwise the NUTS 1 or national
-  value. Every imputed cell is flagged and logged. One exception: the total unemployment rate is only
-  carried forward from the region's own series, never taken from other regions; a region-year without it
-  is dropped and a region without it gets no 2026 prediction.
-- **Stable forests.** Every reported random forest has 2,000 trees, to limit how much its test error varies
-  with the random seed; `05_models_stage2.py` measures that variation for the preferred Stage 2 forest.
-- **Preferred model.** Lowest test RMSE; models within 0.05 points count as tied and the more interpretable
-  one wins, then the one with the lower GroupKFold RMSE. In Stage 2 a model keeps the AI and job-ad
-  features only if they lower its test RMSE significantly (95% bootstrap interval below zero).
-- **Nothing invented.** No value is simulated or typed in by hand. Every number in the report comes from
-  a script in `src/`.
-
-## Limitations to keep in mind
-
-The target is a survey estimate with reliability flags, and Eurostat withholds it where youth unemployment
-is too low to measure reliably, so the sample over-represents regions with higher unemployment. Several
-large countries publish digital and AI figures only at NUTS 1 or national level, AI adoption exists only since 2023 and only for enterprises with
-10 or more employees, and the models describe associations, not causes. The preferred model is chosen on
-the test set, so its test error is slightly optimistic. The numbers behind each of these points are in
-sections 2, 3 and 7 of
-[outputs/report_inputs.md](outputs/report_inputs.md).
+- Data: Eurostat (https://ec.europa.eu/eurostat/data/database). Table 1 (`tab_01_download_summary`) lists the
+  23 tables with a direct link to each.
+- Region boundaries: GISCO, NUTS 2024, © EuroGeographics for the administrative boundaries.
+- Existing analyses we consulted are listed in section 7 of the guide.

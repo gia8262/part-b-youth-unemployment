@@ -26,7 +26,7 @@ Design
                     percentage points of the target and penalises large misses, which are
                     the costly ones for a funder (they occur in high-unemployment regions).
 
-Writes (outputs/tables/, CSV and Markdown unless stated)
+Writes (outputs/tables/)
     tab_17_stage1_model_comparison        baselines and 5 models x 2 specifications
     tab_18_stage1_hyperparameters         tuned values, how they were chosen, validation RMSE
     tab_19_stage1_ols_coefficients        OLS with standard errors clustered by region, the VIF of each
@@ -42,6 +42,8 @@ Writes (outputs/tables/, CSV and Markdown unless stated)
     tab_28_stage1_test_predictions        test-set predictions of every model (input of the residual map)
     tab_35_stage1_indicator_groups        the research question group by group: how each group of indicators
                                           predicts on its own, in which direction, and what is lost without it
+
+Writes (outputs/summaries/)
     stage1_summary.json                   preferred models and headline numbers
 
 Writes (outputs/figures/)
@@ -1388,7 +1390,7 @@ def main() -> None:
               f"high-need flagged {entry['high_need_correctly_flagged']}/{entry['high_need_region_years']} at the fixed line, "
               f"{entry['high_need_among_top_predictions']}/{entry['high_need_region_years']} among the top predictions, "
               f"false alarms {entry['false_alarms']}, recall {entry['recall_pct']:.0f}%, precision {entry['precision_pct']:.0f}%")
-    print("  saved outputs/tables/stage1_summary.json")
+    print("  saved outputs/summaries/stage1_summary.json")
 
 
 if __name__ == "__main__":

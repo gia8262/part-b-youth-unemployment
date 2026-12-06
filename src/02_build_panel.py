@@ -21,7 +21,7 @@ Writes (data/)
     README.md                        what every file in data/raw and data/processed is, so that the
                                      dataset can be read without the code
 
-Writes (outputs/tables/, CSV and Markdown)
+Writes (outputs/tables/)
     tab_03_nuts_code_changes         regions affected by NUTS version changes
     tab_04_geo_code_check_by_dataset obsolete / absent NUTS 2 codes per dataset
     tab_05_missing_rule_30pct        missing share per feature and the keep/drop decision
@@ -30,6 +30,8 @@ Writes (outputs/tables/, CSV and Markdown)
     tab_08_imputation_summary        imputed cells per feature and method
     tab_09_panel_row_counts          rows left after each preparation step
     tab_10_target_flags              Eurostat flags on the target values
+
+Writes (outputs/summaries/)
     panel_summary.json               checks and counts quoted in the report: why target values and
                                      feature values are missing, rows dropped, duplicate keys, lag check
 
@@ -1359,7 +1361,7 @@ def main() -> None:
     PROCESSED_DATA_DIR.mkdir(parents=True, exist_ok=True)
     TABLES_DIR.mkdir(parents=True, exist_ok=True)
     row_counts = []   # (panel, step, rows)
-    # Checks and counts that the report quotes (saved as outputs/tables/panel_summary.json).
+    # Checks and counts that the report quotes (saved as outputs/summaries/panel_summary.json).
     summary = {"target_missing": {}, "rows_dropped_predictor_not_published": {}}
 
     print_section("NUTS LOOKUP (GISCO NUTS 2024, level 2)")
@@ -1481,7 +1483,7 @@ def main() -> None:
               f"{row['mean_change_points']:+.1f} points = {row['mean_change_in_sd']:+.1f} standard deviations"
               + (" <- notable" if row["notable"] else ""))
     write_summary("panel_summary", summary)
-    print("  saved outputs/tables/panel_summary.json")
+    print("  saved outputs/summaries/panel_summary.json")
     write_data_readme(summary)
 
 

@@ -7,7 +7,8 @@ Reads
     data/processed/panel_stage1.csv                 for the cross-check forecast and the year of
                                                     each region's latest published rate
     data/processed/imputation_log.csv               which 2025 features are carried forward
-    outputs/tables/stage1_summary.json              preferred Stage 1 model and its parameters
+    outputs/summaries/stage1_summary.json           preferred Stage 1 model and its parameters
+    outputs/tables/tab_28_stage1_test_predictions.csv  2025 predictions of the preferred Stage 1 model
 
 Design
     Sample          region-years with a target and a lagged target (same rule as Stage 1).
@@ -45,7 +46,9 @@ Writes (outputs/tables/)
     tab_31_stage2_permutation_importance    where AI and job-ad features rank on the 2025 test set
     tab_32_stage2_sensitivity_without_country
     tab_33_stage2_error_direction
-    tab_34_forecast_2026_by_region          the stakeholder-facing prediction (CSV and Markdown)
+    tab_34_forecast_2026_by_region          the stakeholder-facing prediction
+
+Writes (outputs/summaries/)
     stage2_summary.json
 
 Writes (outputs/figures/)
@@ -106,6 +109,7 @@ from utils import (
     STAGE2_TEST_YEAR,
     STAGE2_TRAIN_YEAR,
     STRUCTURAL_FEATURES,
+    SUMMARIES_DIR,
     TABLES_DIR,
     TARGET_COLUMN,
     apply_plot_style,
@@ -615,7 +619,7 @@ def partial_dependence_figure_and_caption(rows: dict, results: dict, model_key: 
         "fig_13_stage2_partial_dependence_ai_oja",
         "Partial dependence of the Stage 2 prediction on AI adoption and the ICT-specialist job-ad share",
         f"""Lines show the average prediction of the {in_sentence(MODEL_LABELS[model_key])} with AI and job-ad features
-        features when one of the two variables is varied over its {PERCENTILES_TEXT} and everything else is
+        when one of the two variables is varied over its {PERCENTILES_TEXT} and everything else is
         held at its observed value (ticks mark the deciles). The vertical axis spans one test RMSE
         ({typical_error:.1f} points) above and below the average prediction. Across the range of enterprise AI adoption the average
         prediction varies by {describe_range('ai_ent_share_lag1', 'structural')} in the structural specification
@@ -972,7 +976,7 @@ def main() -> None:
     direction and the forecast for the next year."""
     panel = pd.read_csv(require_file(PROCESSED_DATA_DIR / "panel_stage2.csv", "02_build_panel.py"))
     forecast_rows = pd.read_csv(require_file(PROCESSED_DATA_DIR / "panel_stage2_forecast_2026.csv", "02_build_panel.py"))
-    stage1_summary = json.loads(require_file(TABLES_DIR / "stage1_summary.json", "04_models_stage1.py").read_text(encoding="utf-8"))
+    stage1_summary = json.loads(require_file(SUMMARIES_DIR / "stage1_summary.json", "04_models_stage1.py").read_text(encoding="utf-8"))
 
     print_section("SAMPLE AND SPLIT")
     check_inputs(panel, forecast_rows)
@@ -1095,7 +1099,7 @@ def main() -> None:
           f"{effect['group_kfold_unchanged']}, higher in {effect['group_kfold_higher']}, median change "
           f"{effect['median_change_group_kfold_rmse']:+.3f}")
     print(f"  {selection['selection_sentence']}")
-    print("  saved outputs/tables/stage2_summary.json")
+    print("  saved outputs/summaries/stage2_summary.json")
 
 
 if __name__ == "__main__":

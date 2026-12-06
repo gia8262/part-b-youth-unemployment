@@ -5,7 +5,7 @@ Reads
     data/processed/nuts_lookup.csv                     region names
     outputs/tables/tab_28_stage1_test_predictions.csv  test residuals of the preferred Stage 1 model
     outputs/tables/tab_34_forecast_2026_by_region.csv  forward prediction for 2026
-    outputs/tables/stage1_summary.json, stage2_summary.json, panel_summary.json
+    outputs/summaries/stage1_summary.json, stage2_summary.json, panel_summary.json
     data/raw/NUTS_RG_20M_2024_4326_LEVL_2.geojson      region boundaries
 
 Writes (outputs/figures/, with captions in captions.md)
@@ -38,6 +38,7 @@ from utils import (
     SOURCE_NOTE_MAP,
     STAGE2_EXTRA_FEATURES,
     STRUCTURAL_FEATURES,
+    SUMMARIES_DIR,
     TABLES_DIR,
     TARGET_COLUMN,
     YOUTH_UNEMPLOYMENT_MAP_BREAKS,
@@ -238,8 +239,8 @@ def maps_observed_and_predicted(region_year: pd.DataFrame, forecast: pd.DataFram
 # Main
 # --------------------------------------------------------------------------- #
 def read_summary(file_name: str, written_by: str) -> dict:
-    """Read one of the JSON summaries in outputs/tables/."""
-    return json.loads(require_file(TABLES_DIR / file_name, written_by).read_text(encoding="utf-8"))
+    """Read one of the JSON summaries in outputs/summaries/."""
+    return json.loads(require_file(SUMMARIES_DIR / file_name, written_by).read_text(encoding="utf-8"))
 
 
 def main() -> None:

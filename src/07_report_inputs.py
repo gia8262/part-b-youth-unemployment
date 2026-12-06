@@ -4,7 +4,7 @@ Reads
     data/raw/pull_log.csv
     data/processed/panel_stage1.csv, panel_stage2.csv, data_dictionary.csv
     outputs/tables/tab_*.csv
-    outputs/tables/panel_summary.json, descriptives_summary.json, stage1_summary.json, stage2_summary.json
+    outputs/summaries/panel_summary.json, descriptives_summary.json, stage1_summary.json, stage2_summary.json
     outputs/figures/captions.md
 
 Writes
@@ -952,7 +952,7 @@ def write_explanations(add, data: dict) -> None:
 def write_tables_and_figures(add) -> tuple[int, int]:
     """Sections 8 and 9; returns the number of tables and figures written."""
     add("\n## 8. All tables\n")
-    add("Each table exists as CSV and Markdown in `outputs/tables/`. Tables longer than "
+    add("Each table is a CSV file in `outputs/tables/`. Tables longer than "
         f"{MAX_ROWS_SHOWN} rows are shown in part here.\n")
     tables_written = 0
     for number, (stem, (title, note)) in enumerate(TABLE_NOTES.items(), start=1):

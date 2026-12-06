@@ -12,7 +12,7 @@ import; the module only defines constants and small functions:
   - NUTS harmonisation: the mapping of old region codes to the NUTS 2024 codes;
   - the column names of the modelling panels (target, feature groups) and readable
     labels for tables and figures;
-  - output: save every table as CSV and Markdown, read tables and summaries back,
+  - output: save every table as CSV, save and read the JSON summaries,
     one figure style for all figures, captions.md, and the NUTS 2 map used by the
     descriptive and the map scripts.
 """
@@ -32,6 +32,7 @@ RAW_DATA_DIR = REPO_ROOT / "data" / "raw"
 PROCESSED_DATA_DIR = REPO_ROOT / "data" / "processed"
 FIGURES_DIR = REPO_ROOT / "outputs" / "figures"
 TABLES_DIR = REPO_ROOT / "outputs" / "tables"
+SUMMARIES_DIR = REPO_ROOT / "outputs" / "summaries"   # JSON files the scripts pass on to each other
 PULL_LOG_PATH = RAW_DATA_DIR / "pull_log.csv"
 
 # --------------------------------------------------------------------------- #
@@ -254,7 +255,7 @@ def print_section(title: str) -> None:
 
 
 def save_table(table: pd.DataFrame, file_stem: str, index: bool = False, float_format: str = "%.3f") -> None:
-    """Save a table to outputs/tables/ as both CSV and Markdown (same file stem).
+    """Save a table to outputs/tables/ as a CSV file.
 
     Numbers are rounded to TABLE_DECIMALS decimals before they are formatted. The sum over
     the trees of a forest comes out a few 1e-15 apart from run to run (the order of the
@@ -267,9 +268,7 @@ def save_table(table: pd.DataFrame, file_stem: str, index: bool = False, float_f
     float_columns = table.select_dtypes("float").columns
     table[float_columns] = table[float_columns].round(TABLE_DECIMALS) + 0.0   # + 0.0 turns -0.0 into 0.0
     table.to_csv(TABLES_DIR / f"{file_stem}.csv", index=index, float_format=float_format)
-    markdown_text = table.to_markdown(index=index, floatfmt=float_format.replace("%", ""))
-    (TABLES_DIR / f"{file_stem}.md").write_text(markdown_text + "\n", encoding="utf-8")
-    print(f"  saved outputs/tables/{file_stem}.csv and .md  ({len(table)} rows)")
+    print(f"  saved outputs/tables/{file_stem}.csv  ({len(table)} rows)")
 
 
 def require_output(file_path: Path) -> Path:
@@ -285,8 +284,8 @@ def read_table(file_stem: str) -> pd.DataFrame:
 
 
 def read_summary(file_stem: str) -> dict:
-    """One of the JSON summaries in outputs/tables/ (panel, descriptives, stage1, stage2)."""
-    return json.loads(require_output(TABLES_DIR / f"{file_stem}.json").read_text(encoding="utf-8"))
+    """One of the JSON summaries in outputs/summaries/ (panel, descriptives, stage1, stage2)."""
+    return json.loads(require_output(SUMMARIES_DIR / f"{file_stem}.json").read_text(encoding="utf-8"))
 
 
 def rounded_floats(value, decimals: int = SUMMARY_DECIMALS):
@@ -301,13 +300,14 @@ def rounded_floats(value, decimals: int = SUMMARY_DECIMALS):
 
 
 def write_summary(file_stem: str, summary: dict) -> Path:
-    """Save a JSON summary in outputs/tables/ and return its path.
+    """Save a JSON summary in outputs/summaries/ and return its path.
 
     Decimal numbers are rounded to SUMMARY_DECIMALS places. A forest adds up its trees in
     parallel, so the last digits of an error (the 15th or 16th) differ from run to run;
     without the rounding the file would change on every run although no result has changed.
     """
-    summary_path = TABLES_DIR / f"{file_stem}.json"
+    SUMMARIES_DIR.mkdir(parents=True, exist_ok=True)
+    summary_path = SUMMARIES_DIR / f"{file_stem}.json"
     summary_path.write_text(json.dumps(rounded_floats(summary), indent=2), encoding="utf-8")
     return summary_path
 

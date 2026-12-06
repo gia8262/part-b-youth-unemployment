@@ -10,8 +10,8 @@ Writes
     data/raw/pull_log.csv         one line appended per download (code, pull date, rows,
                                   observations, years covered, geo codes count, Eurostat's
                                   last update of the dataset, filters)
-    outputs/tables/tab_01_download_summary.(csv|md)                what came back, with filters and links
-    outputs/tables/tab_02_ict_ai_granularity_by_country.(csv|md)   territorial level per country
+    outputs/tables/tab_01_download_summary.csv                     what came back, with filters and links
+    outputs/tables/tab_02_ict_ai_granularity_by_country.csv        territorial level per country
 
 How it works, for every dataset in DATASET_PULLS:
     1. print the dataset's dimensions and, for each dimension we filter on, every

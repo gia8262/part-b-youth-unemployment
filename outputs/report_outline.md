@@ -266,7 +266,7 @@ Variable by variable, in the form the course uses for a data dictionary (session
 | `data/processed/data_dictionary.csv` | What every column means | Excel |
 | `data/README.md` | Every data file explained, with the Eurostat links | Any text editor |
 | `outputs/tables/tab_34_forecast_2026_by_region.csv` | The 2026 prediction per region | Excel |
-| `outputs/tables/` | Every table, as CSV (for Excel) and as Markdown (to paste) | Excel or a text editor |
+| `outputs/tables/` | Every table, as a CSV file | Excel |
 | `outputs/figures/` | Every figure as a PNG file (300 dpi), and `captions.md` | Any image viewer |
 | `outputs/report_inputs.md` | Every number, every table (long ones in part) and every caption | Any text editor |
 
@@ -274,7 +274,7 @@ To look up a region, filter the column `region_name` (or the region code in `geo
 
 **4.4 Every table the analysis produced**
 
-When this guide says 'Table 17', this is the file. Each exists as `.csv` and as `.md`. All are printed in report_inputs.md, those of more than 30 rows only in part: the `.csv` file is the full table.
+When this guide says 'Table 17', this is the file (a `.csv` file). All are printed in report_inputs.md, those of more than 30 rows only in part: the `.csv` file is the full table.
 
 | Table | File in `outputs/tables/` | What it holds |
 |---:|---|---|
@@ -347,7 +347,7 @@ Errors are RMSE in percentage points on the test years. For comparison: a guess 
 
 *AI adoption and ICT job ads are measured on the smaller dataset: fitted on 2024 and tested on 2025, with and without the region in the fitting data. Their last column is the change in error when they are added to the other indicators (5.4).
 
-**Where the numbers come from:** Table 35. Each 'alone' model is a random forest with the settings of the full model, fitted on the 1,698 rows of 2016-2023 and tested on the 404 rows of 2024-2025; 'regions not seen' predicts the same 404 rows with forests fitted without the region. The direction is taken from Table 15 (all 2,147 rows); Table 35 repeats it on the 2,102 rows the models use, so its last digit can differ. The row on AI adoption is saved in `outputs/tables/stage2_summary.json`.
+**Where the numbers come from:** Table 35. Each 'alone' model is a random forest with the settings of the full model, fitted on the 1,698 rows of 2016-2023 and tested on the 404 rows of 2024-2025; 'regions not seen' predicts the same 404 rows with forests fitted without the region. The direction is taken from Table 15 (all 2,147 rows); Table 35 repeats it on the 2,102 rows the models use, so its last digit can differ. The row on AI adoption is saved in `outputs/summaries/stage2_summary.json`.
 
 **What it means:**
 
@@ -407,7 +407,7 @@ MAE, R squared and the error on unseen regions are those of the version with las
 
 **Where the numbers come from:** the 404 predictions of the preferred model in Table 28 (actual rate minus predicted rate for every test row), summed up in Table 23 (too low or too high), Table 24 (per country), Table 25 (poor, middle and rich regions) and Table 26 (the ten largest errors).
 
-- **Direction:** the model predicts 0.72 points too low on average. In the years the model learned from, a region's rate was on average 0.87 points lower than the year before; in the test years the average change was -0.02 (both in `outputs/tables/stage1_summary.json`; the means per year are in Table 12). The model carries the fall of the earlier years into years in which it had stopped. Too low is the costly direction: a region in trouble is missed.
+- **Direction:** the model predicts 0.72 points too low on average. In the years the model learned from, a region's rate was on average 0.87 points lower than the year before; in the test years the average change was -0.02 (both in `outputs/summaries/stage1_summary.json`; the means per year are in Table 12). The model carries the fall of the earlier years into years in which it had stopped. Too low is the costly direction: a region in trouble is missed.
 - **Fixed threshold against ranking:** 'high need' means the quarter of region-years with the highest actual rate (17.1% or more, 101 region-years). With a fixed line at the cut-off of that quarter (17.025%) the model finds 68 of them (recall 67%, precision 83%); 'same as last year' finds 79 (recall 78%, precision 79%). Ranked by predicted rate, the model has 81 of them among its 101 highest predictions, 'same as last year' 79.
 - **Large misses:** the model is more than 3 points too low for 56 region-years and more than 3 points too high for 14; 'same as last year' for 32 and 36. The model's large misses are mostly on the low side.
 - **Where errors are large:** Greece (RMSE 5.7) and Romania (4.2); RMSE 3.5 in the poorest third of regions against 1.7 in the richest third.
@@ -427,7 +427,7 @@ MAE, R squared and the error on unseen regions are those of the version with las
 
 **5.5 The 2026 prediction** (Figure 15, Table 34)
 
-**Where the numbers come from:** Table 34, one row per region. The prediction does not come from the model of section 5.2 but from a second forest of the same kind (5.4), fitted on the 404 rows of 2024 and 2025 and then given the indicators of 2025 (`data/processed/panel_stage2_forecast_2026.csv`). In Table 34 the columns `interval_low` and `interval_high` are the margin and `predicted_2026_runner_up` is the prediction of the best model of another kind (5.4). The test errors for 2025 are in Table 29, and how often the margin held in `outputs/tables/stage2_summary.json`.
+**Where the numbers come from:** Table 34, one row per region. The prediction does not come from the model of section 5.2 but from a second forest of the same kind (5.4), fitted on the 404 rows of 2024 and 2025 and then given the indicators of 2025 (`data/processed/panel_stage2_forecast_2026.csv`). In Table 34 the columns `interval_low` and `interval_high` are the margin and `predicted_2026_runner_up` is the prediction of the best model of another kind (5.4). The test errors for 2025 are in Table 29, and how often the margin held in `outputs/summaries/stage2_summary.json`.
 
 - 241 regions have a prediction: mean 12.5%, from 4.7% to 39.1%. Each comes with a margin of about -18% to +23% of the predicted rate (-18% to +22% for the 30 regions predicted without last year's youth rate): for a prediction of 12.5% that is 10.3% to 15.3%. The margin was set so that it contains 80% of the 2025 test values, so about one actual rate in five falls outside it; it could not be checked on another year.
 - Why a second forest: fitted on 2024 alone and tested on 2025, it was off by 2.59 points and 0.01 points too low on average; the model fitted on 2016-2023 was off by 2.69 points and 0.78 points too low.
@@ -450,7 +450,7 @@ MAE, R squared and the error on unseen regions are those of the version with las
 
 **5.7 Recommendations for the policymaker, each with its evidence**
 
-**Where the numbers come from:** the recommendations use the numbers of 5.3 to 5.5. How often the margin held for rates with and without the low-reliability mark (47 and 158 test values of 2025) is in `outputs/tables/stage2_summary.json` and in section 6 of report_inputs.md.
+**Where the numbers come from:** the recommendations use the numbers of 5.3 to 5.5. How often the margin held for rates with and without the low-reliability mark (47 and 158 test values of 2025) is in `outputs/summaries/stage2_summary.json` and in section 6 of report_inputs.md.
 
 1. **If the forecast is used to pick regions, rank them; do not apply a fixed threshold.** The model's level was 0.72 points too low, so a fixed line misses regions (recall 67%), while its ranking finds 81 of the 101 high-need region-years. Ranking by last year's published rate finds 79, so for picking the top quarter the model adds little; its gain is in the size of the error.
 2. **Use the model above all where the published rate is unreliable.** For rates with Eurostat's low-reliability mark it improves on last year's figure by 0.96 points; for the other rates the gain is 0.16 and not significant.

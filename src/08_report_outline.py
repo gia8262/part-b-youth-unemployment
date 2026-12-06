@@ -4,7 +4,7 @@ Reads
     data/processed/panel_stage1.csv, panel_stage2.csv, region_year_indicators.csv,
     data_dictionary.csv, nuts_lookup.csv
     outputs/tables/tab_*.csv
-    outputs/tables/panel_summary.json, descriptives_summary.json, stage1_summary.json, stage2_summary.json
+    outputs/summaries/panel_summary.json, descriptives_summary.json, stage1_summary.json, stage2_summary.json
 
 Writes
     outputs/report_outline.md   a small README for the team members who write the report and the
@@ -1229,14 +1229,14 @@ def write_variables_and_files(add, data: dict) -> None:
     add("| `data/processed/data_dictionary.csv` | What every column means | Excel |")
     add("| `data/README.md` | Every data file explained, with the Eurostat links | Any text editor |")
     add("| `outputs/tables/tab_34_forecast_2026_by_region.csv` | The 2026 prediction per region | Excel |")
-    add("| `outputs/tables/` | Every table, as CSV (for Excel) and as Markdown (to paste) | Excel or a text editor |")
+    add("| `outputs/tables/` | Every table, as a CSV file | Excel |")
     add("| `outputs/figures/` | Every figure as a PNG file (300 dpi), and `captions.md` | Any image viewer |")
     add("| `outputs/report_inputs.md` | Every number, every table (long ones in part) and every caption | Any text "
         "editor |")
     add("\nTo look up a region, filter the column `region_name` (or the region code in `geo`) in one of the CSV "
         "files above.\n")
     add("**4.4 Every table the analysis produced**\n")
-    add("When this guide says 'Table 17', this is the file. Each exists as `.csv` and as `.md`. All are printed in "
+    add("When this guide says 'Table 17', this is the file (a `.csv` file). All are printed in "
         "report_inputs.md, those of more than 30 rows only in part: the `.csv` file is the full table.\n")
     add("| Table | File in `outputs/tables/` | What it holds |")
     add("|---:|---|---|")
@@ -1251,13 +1251,6 @@ def write_variables_and_files(add, data: dict) -> None:
 # --------------------------------------------------------------------------- #
 # Section 5: what we found
 # --------------------------------------------------------------------------- #
-def explained_text(r_squared: float) -> str:
-    """'41% of the differences between regions explained', or that none is explained."""
-    if r_squared <= 0:
-        return "none of the differences between regions explained (R squared below zero)"
-    return f"{100 * r_squared:.0f}% of the differences between regions explained"
-
-
 def short_direction(correlations: pd.Series) -> str:
     """One cell of the answer table: which way the indicators of a group go, with the exceptions named."""
     higher_with = [in_sentence(label) for label in correlations[correlations > 0].index]
@@ -1353,7 +1346,7 @@ def write_answer(add, data: dict, facts: dict) -> None:
         f"rows with forests fitted without the region. The direction is taken from Table 15 (all "
         f"{len(data['panel']):,} rows); Table 35 repeats it on the {stage1['sample_rows']:,} rows the models use, so "
         "its last digit can differ. The row on AI "
-        "adoption is saved in `outputs/tables/stage2_summary.json`.\n")
+        "adoption is saved in `outputs/summaries/stage2_summary.json`.\n")
     add("**What it means:**\n")
     economic, digital, education, demography = (groups.loc["economy and labour market"], groups.loc["digital adoption"],
                                                 groups.loc["education"], groups.loc["demography"])
@@ -1645,7 +1638,7 @@ def write_errors_and_forecast(add, data: dict, facts: dict) -> None:
         f"years the model learned from, a region's rate was on average "
         f"{abs(stage1['mean_yearly_change_fit_years']):.2f} points lower than the year before; in the test years "
         f"the average change was {stage1['mean_yearly_change_test_years']:+.2f} (both in "
-        "`outputs/tables/stage1_summary.json`; the means per year are in Table 12). The model carries the fall of "
+        "`outputs/summaries/stage1_summary.json`; the means per year are in Table 12). The model carries the fall of "
         "the earlier years into years in which it had stopped. Too low is the costly direction: a region in "
         "trouble is missed.")
     add(f"- **Fixed threshold against ranking:** 'high need' means the quarter of region-years with the highest "
@@ -1733,7 +1726,7 @@ def write_errors_and_forecast(add, data: dict, facts: dict) -> None:
         f"of {STAGE2_TEST_YEAR} (`data/processed/panel_stage2_forecast_2026.csv`). In Table 34 the columns "
         "`interval_low` and `interval_high` are the margin and `predicted_2026_runner_up` is the prediction of the "
         f"best model of another kind (5.4). The test errors for {STAGE2_TEST_YEAR} are in Table 29, and how often the margin "
-        "held in `outputs/tables/stage2_summary.json`.\n")
+        "held in `outputs/summaries/stage2_summary.json`.\n")
     add(f"- {info['regions']} regions have a prediction: mean {info['mean']:.1f}%, from {info['min']:.1f}% to "
         f"{info['max']:.1f}%. Each comes with a margin of about {margin} of the predicted rate{fallback_margin}: for "
         "a prediction of "
@@ -1766,7 +1759,7 @@ def write_errors_and_forecast(add, data: dict, facts: dict) -> None:
     add(f"**Where the numbers come from:** the recommendations use the numbers of 5.3 to 5.5. How often the margin "
         f"held for rates with and without the low-reliability mark ({by_flag['flagged_test_values']} and "
         f"{by_flag['unflagged_test_values']} test values of {STAGE2_TEST_YEAR}) is in "
-        "`outputs/tables/stage2_summary.json` and in section 6 of report_inputs.md.\n")
+        "`outputs/summaries/stage2_summary.json` and in section 6 of report_inputs.md.\n")
     add(f"1. **If the forecast is used to pick regions, rank them; do not apply a fixed threshold.** The model's "
         f"level was {average_error_text(errors['mean_error_bias'])}, so a fixed line misses regions (recall "
         f"{errors['recall_pct']:.0f}%), while its ranking finds {errors['high_need_among_top_predictions']} of the "

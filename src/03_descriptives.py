@@ -7,7 +7,7 @@ Reads
     data/processed/nuts_lookup.csv                      regions per country
     data/raw/NUTS_RG_20M_2024_4326_LEVL_2.geojson       region boundaries for the map
 
-Writes (outputs/tables/, CSV and Markdown)
+Writes (outputs/tables/)
     tab_11_sample_composition_by_country   regions, region-years and low-reliability share per country
     tab_12_sample_composition_by_year      region-years and low-reliability share per target year
     tab_13_descriptive_statistics          mean, sd, min, max, missing % of target and features
@@ -15,6 +15,8 @@ Writes (outputs/tables/, CSV and Markdown)
                                            with the skewness before and after the log transformation
     tab_15_correlation_with_target         correlation of each lagged feature with the target
     tab_16_high_feature_correlations       feature pairs with |r| >= 0.80 (multicollinearity)
+
+Writes (outputs/summaries/)
     descriptives_summary.json              duplicate-key check and the key facts about the predictive problem
 
 Writes (outputs/figures/, PNG 300 dpi)
@@ -669,7 +671,7 @@ def main() -> None:
           f"region-years ({facts['regional_ai_share_pct']:.1f}%), in {facts['regional_ai_countries']} countries")
     summary = {"duplicate_region_year_keys": duplicate_keys, **facts}
     write_summary("descriptives_summary", summary)
-    print("\n  saved outputs/tables/descriptives_summary.json; captions written to outputs/figures/captions.md")
+    print("\n  saved outputs/summaries/descriptives_summary.json; captions written to outputs/figures/captions.md")
 
 
 if __name__ == "__main__":
